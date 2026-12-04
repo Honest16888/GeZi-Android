@@ -207,6 +207,7 @@ async function loadTasks() {
   try {
     const r = await api('/api/tasks');
     const list = r.tasks || [];
+    window.__tasks = list;
     $('#taskEmpty').classList.toggle('hidden', list.length > 0);
     $('#tasklist').innerHTML = list.map(t => {
       const pct = t.total > 0 ? Math.min(100, Math.round(t.done * 100 / t.total)) : 0;
@@ -214,6 +215,9 @@ async function loadTasks() {
       const canResume = t.state === 'Paused';
       const canCancel = canPause || canResume;
       const canRemove = ['Completed', 'Failed', 'Cancelled'].includes(t.state);
+      const vext = ['mp4','m4v','webm','mkv','flv','mov','ts','avi'];
+      const isVideo = vext.includes((t.name.split('.').pop() || '').toLowerCase());
+      const canPlay = isVideo && ['Downloading','Paused','Completed'].includes(t.state) && t.dest;
       const speed = t.state === 'Downloading' ? fmtSize(t.speed) + '/s' : '';
       const meta = t.total > 0 ? fmtSize(t.done) + ' / ' + fmtSize(t.total) + (speed ? ' · ' + speed : '') : (speed || '');
       return '<div class="task" data-id="' + t.id + '">' +
@@ -228,10 +232,12 @@ async function loadTasks() {
         (canResume ? '<button class="small" data-a="resume">继续</button>' : '') +
         (canCancel ? '<button class="small" data-a="cancel">取消</button>' : '') +
         (canRemove ? '<button class="small" data-a="remove">移除</button>' : '') +
+        (canPlay ? '<button class="small play" data-a="play">▶ 播放</button>' : '') +
         '</div></div>';
     }).join('');
     $$('#tasklist button[data-a]').forEach(b => b.onclick = async () => {
       const id = b.closest('.task').dataset.id;
+      if (b.dataset.a === 'play') { openPlayer(id); return; }
       try { await post('/api/task', { id, action: b.dataset.a }); setTimeout(loadTasks, 400); }
       catch (e) { toast(e.message); }
     });
@@ -285,6 +291,57 @@ async function loadAccounts() {
     });
   } catch (e) { toast('加载失败'); }
 }
+
+/* ---------- 边下边播播放器 ---------- */
+let plId = null;
+function openPlayer(id) {
+  const t = (window.__tasks || []).find(x => x.id === id);
+  if (!t || !t.dest) { toast('任务还没落盘,稍等再播'); return; }
+  plId = id;
+  $('#plName').textContent = t.name;
+  $('#plNote').textContent = '边下边播:进度条可拖,未下到的位置会自动等待';
+  const v = $('#player');
+  v.src = '/api/stream/' + id;
+  $('#playerOv').classList.remove('hidden');
+  const p = v.play();
+  if (p && p.catch) p.catch(function () { $('#plNote').textContent = '点播放键开始'; });
+}
+function closePlayer() {
+  const v = $('#player');
+  try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
+  $('#playerOv').classList.add('hidden');
+  if (plId) post('/api/priority', { id: plId, off: -1 }).catch(function () {});
+  plId = null;
+}
+function seekPriority() {
+  if (!plId) return;
+  const v = $('#player');
+  const t = (window.__tasks || []).find(x => x.id === plId);
+  if (!t || !t.total || !v.duration) return;
+  const off = Math.floor(v.currentTime / v.duration * t.total);
+  post('/api/priority', { id: plId, off }).catch(function () {});
+}
+document.getElementById('plClose').onclick = closePlayer;
+document.getElementById('plExt').onclick = function () {
+  if (!plId) return;
+  post('/api/open', { id: plId }).then(function (r) { if (r && r.error) toast(r.error); }).catch(function (e) { toast(e.message); });
+};
+(function () {
+  const v = document.getElementById('player');
+  let lastSeek = 0;
+  v.addEventListener('seeked', function () {
+    const now = Date.now();
+    if (now - lastSeek > 800) { lastSeek = now; seekPriority(); }
+  });
+  v.addEventListener('timeupdate', function () {
+    const now = Date.now();
+    if (now - lastSeek > 5000) { lastSeek = now; seekPriority(); }
+  });
+  v.addEventListener('error', function () {
+    if (!$('#playerOv').classList.contains('hidden'))
+      $('#plNote').textContent = '该格式内置播放器可能不支持,可点「外部播放」';
+  });
+})();
 
 /* ---------- 设置 ---------- */
 async function loadSettings() {

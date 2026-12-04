@@ -34,6 +34,7 @@ public static class ApiServer
         }
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _running = true;
+        DownloadService.Restore();
         _ = Task.Run(AcceptLoop);
         LogStore.I("API 服务已启动: http://127.0.0.1:" + Port);
     }
@@ -65,6 +66,7 @@ public static class ApiServer
                 var stream = client.GetStream();
                 var req = await ReadRequest(stream);
                 if (req == null) return;
+                if (req.Path.StartsWith("/api/stream/")) { await StreamFile(req, stream); return; }
                 var (status, body, ctype) = Route(req);
                 var head = $"HTTP/1.1 {status} {(status == 200 ? "OK" : "ERR")}\r\n" +
                            $"Content-Type: {ctype}; charset=utf-8\r\n" +
@@ -86,6 +88,7 @@ public static class ApiServer
         public string Method;
         public string Path;
         public string Body = "";
+        public string Range = "";
     }
 
     static async Task<Req> ReadRequest(NetworkStream s)
@@ -109,11 +112,16 @@ public static class ApiServer
         var parts = lines[0].Split(' ');
         if (parts.Length < 2) return null;
         int contentLen = 0;
+        string range = "";
         foreach (var l in lines.Skip(1))
         {
             var idx = l.IndexOf(':');
-            if (idx > 0 && l[..idx].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+            if (idx <= 0) continue;
+            var key = l[..idx].Trim();
+            if (key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
                 int.TryParse(l[(idx + 1)..].Trim(), out contentLen);
+            else if (key.Equals("Range", StringComparison.OrdinalIgnoreCase))
+                range = l[(idx + 1)..].Trim();
         }
         var bodyStart = headerEnd + 4;
         var have = (int)ms.Length - bodyStart;
@@ -139,6 +147,7 @@ public static class ApiServer
             Method = parts[0],
             Path = qIdx > 0 ? parts[1][..qIdx] : parts[1],
             Body = contentLen > 0 ? Encoding.UTF8.GetString(bodyBuf) : "",
+            Range = range,
         };
     }
 
@@ -152,6 +161,143 @@ public static class ApiServer
         s.Agreed = true;
         SettingsStore.Save(s);
         return Ok(new { ok = true });
+    }
+
+    static string MimeOf(string path)
+    {
+        var ext = System.IO.Path.GetExtension(path ?? "").ToLowerInvariant();
+        if (ext == ".mp4" || ext == ".m4v") return "video/mp4";
+        if (ext == ".webm") return "video/webm";
+        if (ext == ".mkv") return "video/x-matroska";
+        if (ext == ".flv") return "video/x-flv";
+        if (ext == ".mov") return "video/quicktime";
+        if (ext == ".ts") return "video/mp2t";
+        if (ext == ".avi") return "video/x-msvideo";
+        return "application/octet-stream";
+    }
+
+    /// <summary>边下边播:按 Range 读目标文件(下载中的文件边长边供,支持 seek 等待)。</summary>
+    static async Task StreamFile(Req req, NetworkStream s)
+    {
+        async Task Abort(int code, string reason, string extraHdr)
+        {
+            var b = Encoding.UTF8.GetBytes(reason);
+            var h = "HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + b.Length + "\r\n" + (extraHdr ?? "") + "Connection: close\r\n\r\n";
+            await s.WriteAsync(Encoding.UTF8.GetBytes(h));
+            await s.WriteAsync(b);
+            await s.FlushAsync();
+        }
+
+        var id = req.Path.Substring("/api/stream/".Length);
+        var dest = DownloadService.GetDest(id);
+        if (string.IsNullOrEmpty(dest) || !File.Exists(dest)) { await Abort(404, "Not Found", null); return; }
+
+        long fileLen;
+        try { fileLen = new FileInfo(dest).Length; } catch { await Abort(404, "Not Found", null); return; }
+        long total = DownloadService.GetTotal(id);
+        if (total <= 0) total = fileLen;
+
+        long start = 0, end = -1;
+        bool partial = !string.IsNullOrEmpty(req.Range);
+        if (partial && req.Range.StartsWith("bytes="))
+        {
+            var spec = req.Range.Substring(6);
+            var dash = spec.IndexOf('-');
+            var a = dash >= 0 ? spec.Substring(0, dash) : "";
+            var btxt = dash >= 0 ? spec.Substring(dash + 1) : "";
+            if (a.Length == 0 && btxt.Length > 0)
+            {
+                long suf;
+                if (long.TryParse(btxt, out suf) && suf > 0) { start = Math.Max(0, fileLen - suf); end = fileLen - 1; }
+            }
+            else
+            {
+                if (a.Length > 0) long.TryParse(a, out start);
+                if (btxt.Length > 0) long.TryParse(btxt, out end);
+            }
+        }
+        if (!partial) { start = 0; end = fileLen - 1; }
+        if (end < 0 || end > total - 1) end = total - 1;
+
+        // seek 到还没下到的位置:等文件长出来(最多 15s),模拟播放器拖进度条
+        if (start >= fileLen)
+        {
+            var waited = 0;
+            while (waited < 15000 && DownloadService.IsActive(id))
+            {
+                await Task.Delay(250); waited += 250;
+                try { fileLen = new FileInfo(dest).Length; } catch { break; }
+                if (start < fileLen) break;
+            }
+            try { fileLen = new FileInfo(dest).Length; } catch { }
+            if (start >= fileLen)
+            { await Abort(416, "Range Not Satisfiable", "Content-Range: bytes */" + total + "\r\n"); return; }
+        }
+        long serveEnd = Math.Min(end, fileLen - 1);
+        if (serveEnd < start)
+        { await Abort(416, "Range Not Satisfiable", "Content-Range: bytes */" + total + "\r\n"); return; }
+        long want = serveEnd - start + 1;
+
+        var mime = MimeOf(dest);
+        var head = "HTTP/1.1 " + (partial ? "206 Partial Content" : "200 OK") + "\r\n"
+            + "Content-Type: " + mime + "\r\n"
+            + "Accept-Ranges: bytes\r\n"
+            + (partial ? "Content-Range: bytes " + start + "-" + serveEnd + "/" + total + "\r\n" : "")
+            + "Content-Length: " + want + "\r\n"
+            + "Connection: close\r\n\r\n";
+        await s.WriteAsync(Encoding.UTF8.GetBytes(head));
+        if (req.Method == "HEAD") { await s.FlushAsync(); return; }
+
+        using (var fs = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            fs.Seek(start, SeekOrigin.Begin);
+            long remaining = want;
+            var buf = new byte[64 * 1024];
+            while (remaining > 0)
+            {
+                int n = await fs.ReadAsync(buf, 0, (int)Math.Min(buf.Length, remaining));
+                if (n <= 0)
+                {
+                    if (DownloadService.IsActive(id)) { await Task.Delay(200); continue; }
+                    break;
+                }
+                await s.WriteAsync(buf, 0, n);
+                remaining -= n;
+            }
+        }
+        await s.FlushAsync();
+    }
+
+    /// <summary>播放优先窗:把播放位置附近的分片提前下载(引擎 SetPlaybackPriority)。</summary>
+    static string Priority(string body)
+    {
+        try
+        {
+            var d = JsonSerializer.Deserialize<JsonElement>(body);
+            var id = d.GetProperty("id").GetString();
+            var off = d.GetProperty("off").GetInt64();
+            return Ok(new { ok = DownloadService.SetPlaybackPriority(id, off) });
+        }
+        catch (Exception ex) { return Err(ex.Message); }
+    }
+
+    /// <summary>用系统/外部播放器打开流地址。</summary>
+    static string OpenExternal(string body)
+    {
+        try
+        {
+            var d = JsonSerializer.Deserialize<JsonElement>(body);
+            var id = d.GetProperty("id").GetString();
+            var dest = DownloadService.GetDest(id);
+            if (string.IsNullOrEmpty(dest)) return Err("任务不存在");
+            var url = "http://127.0.0.1:" + Port + "/api/stream/" + id;
+            var intent = new Android.Content.Intent(Android.Content.Intent.ActionView);
+            intent.SetDataAndType(Android.Net.Uri.Parse(url), MimeOf(dest));
+            intent.AddFlags(Android.Content.ActivityFlags.NewTask);
+            Android.App.Application.Context.StartActivity(intent);
+            return Ok(new { ok = true });
+        }
+        catch (Exception ex) { return Err("无法打开外部播放器: " + ex.Message); }
     }
 
     static readonly HttpClient _speedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
@@ -234,6 +380,8 @@ public static class ApiServer
             if (p == "/api/tlprobe" && req.Method == "GET") return (200, TlsProbe(), "application/json");
             if (p == "/api/speedtest" && req.Method == "POST") return (200, SpeedTest(req.Body), "application/json");
             if (p == "/api/agree" && req.Method == "POST") return (200, Agree(), "application/json");
+            if (p == "/api/priority" && req.Method == "POST") return (200, Priority(req.Body), "application/json");
+            if (p == "/api/open" && req.Method == "POST") return (200, OpenExternal(req.Body), "application/json");
             return (404, Err("not found"), "application/json");
         }
         catch (Exception ex)

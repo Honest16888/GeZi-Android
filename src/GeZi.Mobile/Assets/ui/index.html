@@ -86,6 +86,7 @@
   </div>
   <div class="card">
     <h3>📜 更新日志</h3>
+    <div class="cl"><b>v1.2.0</b> · 断点续传:任务与进度持久化,杀进程重启后点「继续」从断点接续;边下边播:视频任务新增「▶ 播放」,本地流服务支持拖进度,播放位置自动优先下载。</div>
     <div class="cl"><b>v1.1.4</b> · 设置页新增使用教程与更新日志;账号页新增各网盘下载测速与连接延时。</div>
     <div class="cl"><b>v1.1.3</b> · 全选 / 清空按钮增加点击反馈,空选择与纯文件夹目录不再无响应。</div>
     <div class="cl"><b>v1.1.2</b> · 修复分享解析后文件列表无法上下滑动、底部文件夹无法查看。</div>
@@ -95,7 +96,7 @@
   </div>
   <div class="card about">
     <h3>关于 / 开源声明</h3>
-    <p>版本 1.1.4 · 本应用完全离线本地运行,数据不上传。</p>
+    <p>版本 1.2.0 · 本应用完全离线本地运行,数据不上传。</p>
     <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有。</p>
     <p>请仅下载你有权保存的内容,因使用产生的后果由使用者自行承担;本应用与各网盘官方无关联。</p>
     <p class="pv"><a href="#" id="btnPrivacy2" style="text-align:left">查看完整隐私政策 →</a></p>
@@ -190,6 +191,18 @@
     <h3>十、联系我们</h3>
     <p>对本政策有疑问、建议或投诉,请通过 GitHub Issues 联系:<br>
     <a href="https://github.com/Honest16888/GeZi-Android/issues" target="_blank" rel="noopener">github.com/Honest16888/GeZi-Android/issues</a></p>
+  </div>
+</div>
+
+<div id="playerOv" class="hidden">
+  <div class="plbox">
+    <div class="pltop">
+      <span id="plName"></span>
+      <button id="plExt" class="small">外部播放</button>
+      <button id="plClose" class="small">✕ 关闭</button>
+    </div>
+    <video id="player" controls playsinline webkit-playsinline></video>
+    <div class="plnote" id="plNote">边下边播:进度条可拖,未下到的位置会自动等待</div>
   </div>
 </div>
 

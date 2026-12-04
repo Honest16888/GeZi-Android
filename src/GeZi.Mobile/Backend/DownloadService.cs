@@ -31,6 +31,9 @@ public static class DownloadService
     static bool _pumping;
     static CancellationTokenSource _cts = new();
     static int _seq;
+    static readonly ConcurrentDictionary<string, SavedTask> _saved = new();
+    static bool _restored;
+    static long _lastSaveMs;
 
     class Batch
     {
@@ -76,7 +79,22 @@ public static class DownloadService
                 Id = j.Id, Name = j.Name, Dest = j.Dest, State = "Queued",
                 Total = j.Pending?.Size ?? 0, PanKind = j.PanKind,
             };
+            var p = j.Pending;
+            _saved[j.Id] = new SavedTask
+            {
+                Id = j.Id, Name = j.Name, Dest = j.Dest, State = "Queued",
+                Total = p?.Size ?? 0, Done = 0, PanKind = j.PanKind,
+                Kind = (int)share.Kind, ShareId = share.ShareId ?? "",
+                Passcode = share.Passcode ?? "", RawUrl = share.RawUrl ?? "",
+                StartFid = share.StartFid ?? "", RelDir = relDir ?? "",
+                ParentFid = parentFid ?? "",
+                Fid = p?.Fid ?? "", Token = p?.Token ?? "",
+                Size = p?.Size ?? 0, Md5 = p?.Md5, Sha1 = p?.Sha1, Sha256 = p?.Sha256,
+                SourceKey = j.SourceKey ?? "", Url = j.Url ?? "",
+                AccountTag = p?.AccountTag ?? "",
+            };
         }
+        Persist();
 
         lock (_lock) _pending.Enqueue(new Batch { Share = share, Files = ok, RelDir = relDir, Jobs = jobs });
         _ = PumpAsync();
@@ -140,6 +158,21 @@ public static class DownloadService
         snap.PanKind = u.Job.PanKind;
         if (u.State == JobState.Completed || u.State == JobState.Failed || u.State == JobState.Cancelled)
             snap.Speed = 0;
+
+        // 同步进持久化记录:终态立即落盘,进行中 3 秒节流
+        if (_saved.TryGetValue(u.Job.Id, out var sv))
+        {
+            sv.State = snap.State; sv.Done = snap.Done; sv.Total = snap.Total; sv.Error = snap.Error;
+            bool terminal = u.State == JobState.Completed || u.State == JobState.Failed || u.State == JobState.Cancelled;
+            if (terminal || Environment.TickCount64 - _lastSaveMs > 3000) Persist();
+        }
+    }
+
+    static void Persist()
+    {
+        _lastSaveMs = Environment.TickCount64;
+        try { TaskStore.Save(_saved.Values.ToList()); }
+        catch (Exception ex) { LogStore.E("保存任务失败: " + ex.Message); }
     }
 
     static List<DownloadJob> BuildJobs(PanShareRef share, List<PanFileEntry> files,
@@ -252,6 +285,76 @@ public static class DownloadService
         return jobs;
     }
 
+    /// <summary>按存档上下文重建下载任务 —— Dest 必须原样复用(路径即续传键)。</summary>
+    static DownloadJob BuildResumeJob(SavedTask r, DownloadLink link, PanShareRef share, PanFileEntry f)
+    {
+        var settings = SettingsStore.Load();
+        var kind = (PanKind)r.Kind;
+        var profile = PanClientProfile.For(kind);
+        string cookie = kind switch
+        {
+            PanKind.Aliyun => "",
+            PanKind.Xunlei => "",
+            PanKind.Uc => AccountStore.Get(PanKind.Uc)?.UcCookie ?? "",
+            _ => AccountStore.Get(PanKind.Quark)?.QuarkCookie ?? "",
+        };
+        var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        PanClientProfile.ApplyHeaders(kind, extra);
+        extra.Remove("Cookie");
+        int cap = kind switch
+        {
+            PanKind.Uc => Math.Max(8, settings.ThreadsUc),
+            PanKind.Aliyun => Math.Max(4, settings.ThreadsAliyun),
+            PanKind.Xunlei => Math.Max(4, settings.ThreadsXunlei),
+            _ => Math.Max(8, settings.ThreadsQuark),
+        };
+        long floor = kind switch
+        {
+            PanKind.Uc => 8L * 1024,
+            PanKind.Aliyun => 8L * 1024,
+            PanKind.Xunlei => 16L * 1024,
+            _ => 16L * 1024,
+        };
+        var captured = f;
+        var parentFid = r.ParentFid;
+        return new DownloadJob
+        {
+            Id = r.Id,          // 保留原 id:进度回调按 Job.Id 回填快照,换了 id 会多出一条幽灵任务
+            Name = r.Name,
+            Url = link.DownloadUrl,
+            Dest = r.Dest,
+            Cookie = cookie,
+            Referer = profile.Referer,
+            UserAgent = profile.DownloadUserAgent,
+            Origin = profile.Origin,
+            UseOpenSsl = kind == PanKind.Uc,
+            MaxParallelCount = cap,
+            SlowFloorBps = floor,
+            PanKind = (int)kind,
+            StrictVerify = settings.StrictVerify,
+            ExtraHeaders = extra,
+            Threads = cap,
+            Md5 = !string.IsNullOrEmpty(r.Md5) ? r.Md5 : link.Md5,
+            Sha1 = !string.IsNullOrEmpty(r.Sha1) ? r.Sha1 : link.Sha1,
+            Sha256 = !string.IsNullOrEmpty(r.Sha256) ? r.Sha256 : link.Sha256,
+            PartsRoot = null,
+            SourceKey = r.SourceKey,
+            LinkRefresher = ct => RefreshLinkAsync(share, captured, parentFid, ct),
+            ResumeCannotRefresh = true,
+            Pending = new PendingInfo
+            {
+                PwdId = r.ShareId, Stoken = "", Passcode = r.Passcode,
+                Fid = r.Fid, Token = r.Token,
+                FromShare = true, PanKind = (int)kind, AccountTag = r.AccountTag,
+                RelDir = r.RelDir, StartFid = r.StartFid, ShareRelDir = r.RelDir,
+                Dest = r.Dest,
+                Size = r.Size > 0 ? r.Size : (link.Size > 0 ? link.Size : f.Size),
+                Md5 = r.Md5, Sha1 = r.Sha1, Sha256 = r.Sha256,
+                ShareUrl = r.RawUrl, SavedFid = "",
+            },
+        };
+    }
+
     static string EmptyToDev(string id) => string.IsNullOrEmpty(id) ? "" : "dev:" + id;
 
     static async Task<string> RefreshLinkAsync(PanShareRef share, PanFileEntry item, string parentFid, CancellationToken ct)
@@ -299,19 +402,105 @@ public static class DownloadService
         _tasks.Values.OrderByDescending(t => t.State == "Downloading" ? 1 : 0)
                      .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>启动时恢复:未完成任务重建成「已暂停」,等用户点继续(不自动跑)。</summary>
+    public static void Restore()
+    {
+        if (_restored) return;
+        _restored = true;
+        var recs = TaskStore.Load();
+        if (recs.Count == 0) return;
+        int live = 0;
+        foreach (var r in recs)
+        {
+            if (string.IsNullOrEmpty(r?.Id)) continue;
+            _saved[r.Id] = r;
+            bool unfinished = r.State == "Queued" || r.State == "Downloading" || r.State == "Paused";
+            if (!unfinished) continue;
+            _tasks[r.Id] = new TaskSnapshot
+            {
+                Id = r.Id, Name = r.Name, Dest = r.Dest, State = "Paused",
+                Total = r.Total > 0 ? r.Total : r.Size, Done = r.Done,
+                PanKind = r.PanKind, Error = "",
+            };
+            live++;
+        }
+        if (live > 0) LogStore.I("已恢复 " + live + " 个未完成任务(点「继续」断点续传)");
+    }
+
     public static void Pause(string id)
     {
         if (_jobs.TryGetValue(id, out var j)) { try { j.PauseJob(); } catch { } }
+        if (_saved.TryGetValue(id, out var sv)) { sv.State = "Paused"; Persist(); }
     }
 
     public static void Resume(string id)
     {
-        if (_jobs.TryGetValue(id, out var j)) { try { j.ResumeJob(); } catch { } }
+        if (_jobs.TryGetValue(id, out var j)) { try { j.ResumeJob(); } catch { } return; }
+        if (_saved.TryGetValue(id, out var rec) && rec != null)
+            _ = ResumeRestoredAsync(id, rec);
+    }
+
+    /// <summary>续传恢复的任务:重取直链 → 用原 Dest 重建任务(同路径命中 .geziresume 接续)。</summary>
+    static async Task ResumeRestoredAsync(string id, SavedTask r)
+    {
+        var snap = _tasks.GetOrAdd(id, _ => new TaskSnapshot { Id = id, Name = r.Name, Dest = r.Dest });
+        snap.State = "Queued";
+        snap.Error = "";
+        try
+        {
+            var share = new PanShareRef
+            {
+                Kind = (PanKind)r.Kind,
+                ShareId = r.ShareId,
+                Passcode = r.Passcode,
+                RawUrl = r.RawUrl,
+                StartFid = r.StartFid,
+            };
+            var file = new PanFileEntry { Fid = r.Fid, Name = r.Name, Token = r.Token, Size = r.Size };
+            DownloadLink link = null;
+            try
+            {
+                var links = await ShareService.LinksAsync(
+                    share, new List<PanFileEntry> { file }, r.ParentFid, default).ConfigureAwait(false);
+                link = links == null ? null : links.FirstOrDefault(l => !string.IsNullOrEmpty(l.DownloadUrl));
+            }
+            catch (Exception ex)
+            {
+                // 重取链失败(分享失效/免转存游客链没有重取凭证)→ 兜底用存档直链,过期由引擎报错
+                LogStore.I("续传重取链失败,尝试存档直链: " + ex.Message);
+            }
+            if (link == null && !string.IsNullOrEmpty(r.Url))
+                link = new DownloadLink { Fid = r.Fid, DownloadUrl = r.Url, Size = r.Size, Md5 = r.Md5, Sha1 = r.Sha1, Sha256 = r.Sha256 };
+            if (link == null || string.IsNullOrEmpty(link.DownloadUrl))
+                throw new Exception("分享直链已失效,请重新解析后再下载");
+
+            var job = BuildResumeJob(r, link, share, file);
+            _jobs[id] = job;
+            _tasks[id] = snap;
+            lock (_lock) _pending.Enqueue(new Batch
+            {
+                Share = share,
+                Files = new List<PanFileEntry> { file },
+                RelDir = r.RelDir,
+                Jobs = new List<DownloadJob> { job },
+            });
+            Persist();
+            _ = PumpAsync();
+        }
+        catch (Exception ex)
+        {
+            LogStore.E("续传失败 " + r.Name + ": " + ex.Message);
+            snap.State = "Failed";
+            snap.Error = ex.Message;
+            Persist();
+        }
     }
 
     public static void Cancel(string id)
     {
         if (_jobs.TryGetValue(id, out var j)) { try { j.CancelJob(); } catch { } }
+        else if (_tasks.TryGetValue(id, out var st)) { st.State = "Cancelled"; st.Speed = 0; }
+        if (_saved.TryGetValue(id, out var sv)) { sv.State = "Cancelled"; Persist(); }
     }
 
     public static void Remove(string id)
@@ -321,10 +510,36 @@ public static class DownloadService
             throw new Exception("任务进行中，请先取消");
         _jobs.TryRemove(id, out _);
         _tasks.TryRemove(id, out _);
+        if (_saved.TryRemove(id, out _)) Persist();
+    }
+
+    /// <summary>供流媒体端点取目标路径(边下边播)。</summary>
+    public static string GetDest(string id) =>
+        _tasks.TryGetValue(id, out var s) ? s.Dest : null;
+
+    /// <summary>任务总大小(流端点算 Content-Range 用)。</summary>
+    public static long GetTotal(string id) =>
+        _tasks.TryGetValue(id, out var s) ? (s.Total > 0 ? s.Total : s.Size) : 0;
+
+    /// <summary>任务是否还在跑(流端点判断要不要等文件长出来)。</summary>
+    public static bool IsActive(string id) =>
+        _tasks.TryGetValue(id, out var s) && (s.State == "Downloading" || s.State == "Queued");
+
+    /// <summary>播放优先窗:把播放位置附近的分片提前。off&lt;0 表示清除。</summary>
+    public static bool SetPlaybackPriority(string id, long off)
+    {
+        if (!_tasks.TryGetValue(id, out var s) || string.IsNullOrEmpty(s.Dest)) return false;
+        try
+        {
+            if (off < 0) { Scheduler.ClearPlaybackPriority(s.Dest); return true; }
+            return Scheduler.SetPlaybackPriority(s.Dest, off, 16L * 1024 * 1024);
+        }
+        catch (Exception ex) { LogStore.E("设置播放优先窗失败: " + ex.Message); return false; }
     }
 
     public static void Shutdown()
     {
+        Persist();
         try { _cts.Cancel(); } catch { }
         try { _scheduler?.Dispose(); } catch { }
     }

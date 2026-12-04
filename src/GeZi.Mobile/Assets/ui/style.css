@@ -132,3 +132,12 @@ nav a.on .ic{transform:translateY(-3px) scale(1.28);filter:none;opacity:1;animat
 .spd.ok{color:var(--ok)}
 .spd.err{color:var(--err)}
 button.busy{opacity:.55;pointer-events:none}
+
+/* ===== v1.2.0 边下边播播放器 ===== */
+#playerOv{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.96);z-index:95;display:flex;align-items:center;justify-content:center;padding:12px;animation:pageIn .22s ease}
+.plbox{width:100%;max-width:960px;display:flex;flex-direction:column;gap:8px}
+.pltop{display:flex;align-items:center;gap:8px;color:#fff}
+.pltop span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+#player{width:100%;max-height:72vh;background:#000;border-radius:10px;outline:none}
+.plnote{font-size:12px;color:#8b98a5;text-align:center}
+.task .play{margin-left:6px}
