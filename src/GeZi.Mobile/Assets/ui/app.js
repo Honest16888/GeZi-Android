@@ -82,6 +82,7 @@ $('#btnParse').onclick = async () => {
   const url = $('#url').value.trim();
   if (!url) { toast('请粘贴分享链接'); return; }
   parseBusy = true;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   $('#btnParse').textContent = '解析中…';
   $('#parseInfo').className = 'info';
   $('#parseInfo').textContent = '正在探测分享…';

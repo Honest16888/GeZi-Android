@@ -1,7 +1,7 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{--bg:#0f141a;--card:#1a212b;--line:#2a3340;--fg:#e6edf3;--sub:#8b98a5;--acc:#4da3ff;--ok:#3fb950;--err:#f85149}
-html,body{height:100%}
-body{background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding-bottom:64px}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 14px 8px}
 h1{font-size:19px;margin-bottom:4px}
 #acctbar{display:flex;gap:6px;flex-wrap:wrap}
@@ -77,7 +77,10 @@ button.wide{width:100%;padding:13px;font-size:16px;margin-top:6px}
 header{background:linear-gradient(180deg,#141b26 0%,var(--bg) 100%)}
 h1{letter-spacing:.5px}
 .card{border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.25);transition:transform .18s,box-shadow .18s}
-.card:active{transform:scale(.985)}
+.card:active:not(#listCard){transform:scale(.985)}
+#listCard{transition:none}
+#listCard:active{transform:none}
+#filelist,#filelist li.file{touch-action:pan-y}
 input,button{transition:border-color .2s,background .2s,transform .15s}
 button:active{transform:scale(.96);opacity:1}
 button.primary{box-shadow:0 2px 12px rgba(77,163,255,.35)}
