@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>鸽子下载</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>🕊️ 鸽子下载</h1>
+  <div id="acctbar"></div>
+</header>
+
+<main id="page-home" class="page">
+  <div class="dirbar" id="dirBar" title="点击复制完整路径">
+    <span class="ico">📁</span>
+    <span class="txt">保存到 <b id="homeDir">…</b></span>
+    <button id="btnCopyDir" class="small">复制</button>
+  </div>
+  <div class="card">
+    <div class="row">
+      <input id="url" placeholder="粘贴分享链接，如 https://pan.quark.cn/s/..." />
+    </div>
+    <div class="row">
+      <input id="pwd" placeholder="提取码（没有可留空）" />
+      <button id="btnParse" class="primary">解析</button>
+    </div>
+    <div id="parseInfo" class="info hidden"></div>
+  </div>
+
+  <div class="card hidden" id="listCard">
+    <div class="listbar">
+      <span id="crumb">根目录</span>
+      <div>
+        <button id="btnAll">全选</button>
+        <button id="btnNone">清空</button>
+        <button id="btnDownload" class="primary">下载选中</button>
+      </div>
+    </div>
+    <ul id="filelist"></ul>
+    <div id="emptyTip" class="info hidden">此文件夹为空</div>
+  </div>
+</main>
+
+<main id="page-tasks" class="page hidden">
+  <div class="card">
+    <div class="listbar"><span>任务列表</span><button id="btnRefresh">刷新</button></div>
+    <ul id="tasklist"></ul>
+    <div id="taskEmpty" class="info">暂无任务</div>
+  </div>
+</main>
+
+<main id="page-acct" class="page hidden">
+  <div class="card" id="acctCard"></div>
+</main>
+
+<main id="page-set" class="page hidden">
+  <div class="card">
+    <h3>下载设置</h3>
+    <label class="field"><span>保存目录</span><input id="setOutDir" placeholder="留空 = 公共下载/GeZi"></label>
+    <label class="field"><span>并发任务数</span><input id="setConc" type="number" min="1" max="8"></label>
+    <label class="field"><span>夸克线程</span><input id="setQ" type="number" min="8" max="512"></label>
+    <label class="field"><span>UC线程</span><input id="setU" type="number" min="8" max="256"></label>
+    <label class="field"><span>阿里线程</span><input id="setA" type="number" min="4" max="64"></label>
+    <label class="field"><span>迅雷线程</span><input id="setX" type="number" min="4" max="32"></label>
+    <label class="field check"><input id="setStrict" type="checkbox"><span>严格校验（全量哈希，更稳更慢）</span></label>
+    <button id="btnSaveSet" class="primary">保存设置</button>
+    <div id="setMsg" class="info hidden"></div>
+  </div>
+  <div class="card">
+    <h3>运行日志</h3>
+    <pre id="logview">加载中…</pre>
+  </div>
+  <div class="card about">
+    <h3>关于 / 开源声明</h3>
+    <p>版本 1.1.0 · 本应用完全离线本地运行,数据不上传。</p>
+    <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有。</p>
+    <p>请仅下载你有权保存的内容,因使用产生的后果由使用者自行承担;本应用与各网盘官方无关联。</p>
+  </div>
+</main>
+
+<div id="firstLaunch" class="modal hidden">
+  <div class="sheet">
+    <h2>使用前须知</h2>
+    <div class="sec">
+      <h4>🔒 隐私说明</h4>
+      <p>本应用完全在本机运行,解析与下载均直连各网盘官方服务器,不经过任何第三方中转。</p>
+      <p>你的账号 Cookie / 令牌仅保存在本机应用私有目录,卸载即删除,<b>不会上传到任何服务器</b>。</p>
+    </div>
+    <div class="sec">
+      <h4>⚠️ 风险提示</h4>
+      <p>请仅下载你有权保存的内容。因使用本工具产生的一切后果(账号风控、版权争议等)由使用者自行承担。</p>
+      <p>本应用与夸克 / UC / 阿里 / 迅雷等网盘官方无任何关联。</p>
+    </div>
+    <div class="sec">
+      <h4>📜 开源声明</h4>
+      <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a> 二次开发,遵循 <b>AGPL-3.0</b> 协议,桌面版版权归原作者所有。</p>
+    </div>
+    <button id="btnAgree" class="primary wide">我已阅读并同意,开始使用</button>
+  </div>
+</div>
+
+<nav>
+  <a data-p="home" class="on">📥 下载</a>
+  <a data-p="tasks">📋 任务</a>
+  <a data-p="acct">👤 账号</a>
+  <a data-p="set">⚙️ 设置</a>
+</nav>
+<div id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

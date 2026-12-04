@@ -1,0 +1,139 @@
+using GeZi.Core.Api;
+using GeZi.Core.Models;
+using GeZi.Providers;
+using GeZi.Providers.Shared;
+
+namespace GeZi.Mobile.Backend;
+
+/// <summary>分享解析 / 目录取直链的服务层：按网盘种类缓存 provider 实例。</summary>
+public static class ShareService
+{
+    static readonly object _lock = new();
+    static readonly Dictionary<PanKind, IPanProvider> _providers = new();
+
+    public static IPanProvider GetProvider(PanKind kind)
+    {
+        lock (_lock)
+        {
+            if (_providers.TryGetValue(kind, out var p)) return p;
+            var cred = AccountStore.ToCredential(kind);
+            p = PanProviderRegistry.Create(kind, cred);
+            _providers[kind] = p;
+            return p;
+        }
+    }
+
+    public static void InvalidateProvider(PanKind kind)
+    {
+        lock (_lock)
+        {
+            if (_providers.TryGetValue(kind, out var old))
+            {
+                try { (old as IDisposable)?.Dispose(); } catch { }
+                _providers.Remove(kind);
+            }
+        }
+    }
+
+    public static PanShareRef Parse(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new Exception("链接为空");
+        var share = PanUrlParser.Parse(text.Trim());
+        if (share == null) throw new Exception("无法识别的分享链接");
+        return share;
+    }
+
+    public static async Task<(ShareProbeResult probe, List<PanFileEntry> entries)> ProbeAsync(
+        PanShareRef share, CancellationToken ct)
+    {
+        var p = GetProvider(share.Kind);
+        if (!p.IsLoggedIn) throw new Exception(PanUrlParser.DisplayNameOf(share.Kind) + " 未登录，请先到「账号」页登录");
+        var probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false);
+        if (probe.Status != ShareProbeStatus.Alive)
+            return (probe, new List<PanFileEntry>());
+        var list = await p.ListShareAsync(share, null, ct).ConfigureAwait(false);
+        return (probe, list?.ToList() ?? new List<PanFileEntry>());
+    }
+
+    public static async Task<List<PanFileEntry>> ListAsync(PanShareRef share, string parentFid, CancellationToken ct)
+    {
+        var p = GetProvider(share.Kind);
+        var list = await p.ListShareAsync(share, parentFid, ct).ConfigureAwait(false);
+        return list?.ToList() ?? new List<PanFileEntry>();
+    }
+
+    public static async Task<List<DownloadLink>> LinksAsync(PanShareRef share, List<PanFileEntry> files, string parentFid, CancellationToken ct)
+    {
+        // 夸克/UC：与桌面版一致 —— 同一个 stoken 既列目录又取直链，避免「新 stoken + 旧 file token」错配 401
+        if (share.Kind == PanKind.Quark || share.Kind == PanKind.Uc)
+            return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false);
+
+        var p = GetProvider(share.Kind);
+        try
+        {
+            var links = await p.GetShareDownloadLinksAsync(share, files, ct).ConfigureAwait(false);
+            return links?.ToList() ?? new List<DownloadLink>();
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (IsAuthish(ex))
+        {
+            // stoken/登录态失效：provider 重建或 stoken 过期会丢分享状态 —— 重新列目录刷新后重试一次
+            LogStore.I("取链失败(" + ex.Message + ")，刷新分享状态后重试");
+            await p.ListShareAsync(share, null, ct).ConfigureAwait(false);
+            var links2 = await p.GetShareDownloadLinksAsync(share, files, ct).ConfigureAwait(false);
+            return links2?.ToList() ?? new List<DownloadLink>();
+        }
+    }
+
+    /// <summary>夸克/UC 取直链：stoken 只取一次，用它重列父目录拿新鲜 file token，再取链 —— 与桌面版同构。</summary>
+    static async Task<List<DownloadLink>> LinksQuarkUcAsync(PanShareRef share, List<PanFileEntry> files, string parentFid, CancellationToken ct)
+    {
+        var kind = share.Kind;
+        string cookie = kind == PanKind.Uc
+            ? (AccountStore.Get(PanKind.Uc)?.UcCookie ?? "")
+            : (AccountStore.Get(PanKind.Quark)?.QuarkCookie ?? "");
+        if (string.IsNullOrEmpty(cookie))
+            throw new Exception(DisplayName(kind) + " 未登录，请先到「账号」页登录");
+
+        using var client = new GeZi.Providers.Quark.QuarkClient(cookie, kind);
+        var stoken = await client.GetStokenAsync(share.ShareId, share.Passcode ?? "").ConfigureAwait(false);
+        if (string.IsNullOrEmpty(stoken))
+            throw new Exception("分享凭证获取失败（链接无效或提取码错误）");
+
+        // 用同一个 stoken 重列父目录 → 拿与该 stoken 绑定的新鲜 file token
+        var tok = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            var pdir = string.IsNullOrEmpty(parentFid) ? "0" : parentFid;
+            var entries = await client.ShareDetailAsync(share.ShareId, stoken, pdir).ConfigureAwait(false);
+            if (entries != null)
+                foreach (var e in entries)
+                    if (!string.IsNullOrEmpty(e.Fid)) tok[e.Fid] = e.Token ?? "";
+        }
+        catch (Exception ex)
+        {
+            LogStore.I("刷新 file token 失败(用旧 token 继续): " + ex.Message);
+        }
+
+        var fids = new List<string>();
+        var tokens = new List<string>();
+        foreach (var f in files)
+        {
+            fids.Add(f.Fid);
+            string fresh;
+            tokens.Add(tok.TryGetValue(f.Fid, out fresh) && !string.IsNullOrEmpty(fresh) ? fresh : (f.Token ?? ""));
+        }
+
+        var links = await client.GetShareDownloadAsync(fids, tokens, share.ShareId, stoken).ConfigureAwait(false);
+        return links ?? new List<DownloadLink>();
+    }
+
+    static bool IsAuthish(Exception ex)
+    {
+        var m = ex.Message ?? "";
+        return m.Contains("401") || m.Contains("登录态") || m.Contains("登录")
+            || m.IndexOf("stoken", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    public static string DisplayName(PanKind kind) => PanUrlParser.DisplayNameOf(kind);
+}

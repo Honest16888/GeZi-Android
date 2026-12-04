@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>GeZi.Core</AssemblyName>
+    <RootNamespace>GeZi.Core</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0618;CS1591;CA1416;SYSLIB0014;SYSLIB0050</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 链接原始仓库源码（保持单一事实源） -->
+    <Compile Include="..\..\..\GeZi-downloader\src\GeZi.Core\**\*.cs"
+             Exclude="..\..\..\GeZi-downloader\src\GeZi.Core\obj\**;..\..\..\GeZi-downloader\src\GeZi.Core\bin\**;..\..\..\GeZi-downloader\src\GeZi.Core\Support\WebView2Runtime.cs;..\..\..\GeZi-downloader\src\GeZi.Core\Support\SecretProtector.cs;..\..\..\GeZi-downloader\src\GeZi.Core\Support\OpenSslTls.cs" />
+    <Compile Include="..\..\shims\*.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,24 @@
+GeZi Mobile — Third-Party / Upstream Attribution
+=================================================
+
+This product is a derivative work of:
+
+  GeZi-downloader (Desktop)
+  https://github.com/huaotem-bot/GeZi-downloader
+  Copyright (C) 2026 Yi Yuan
+  Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0)
+
+The following components are linked directly from the upstream source tree
+and remain under the upstream copyright and AGPL-3.0 license:
+
+  - GeZi.Core        (models, hashing, shared utilities)
+  - GeZi.Providers   (Quark / UC / Aliyun / Xunlei protocol clients)
+  - GeZi.DownloadEngine (scheduler, chunked downloader, verification)
+
+The Android host application layer (GeZi.Mobile: Activities, local HTTP API,
+WebView UI, account/settings storage) and compatibility shims (shims/) were
+written for this port and are also licensed under AGPL-3.0.
+
+All modifications to linked upstream files, if any, are distributed under
+AGPL-3.0 as required. If you use this software, you must also release your
+corresponding source under AGPL-3.0.

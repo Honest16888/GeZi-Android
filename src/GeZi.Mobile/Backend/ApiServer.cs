@@ -1,0 +1,387 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using GeZi.Core.Api;
+
+namespace GeZi.Mobile.Backend;
+
+/// <summary>本机 HTTP API：WebView 只访问 127.0.0.1，全部业务走这里。</summary>
+public static class ApiServer
+{
+    static TcpListener _listener;
+    static volatile bool _running;
+    public static int Port { get; private set; }
+
+    static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public static void Start(int port = 0)
+    {
+        if (_running) return;
+        _listener = new TcpListener(IPAddress.Loopback, port);
+        _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _running = true;
+        _ = Task.Run(AcceptLoop);
+        LogStore.I("API 服务已启动: http://127.0.0.1:" + Port);
+    }
+
+    public static void Stop()
+    {
+        _running = false;
+        try { _listener?.Stop(); } catch { }
+    }
+
+    static async Task AcceptLoop()
+    {
+        while (_running)
+        {
+            TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(); }
+            catch { break; }
+            _ = Task.Run(() => Handle(client));
+        }
+    }
+
+    static async Task Handle(TcpClient client)
+    {
+        using (client)
+        {
+            try
+            {
+                client.NoDelay = true;
+                var stream = client.GetStream();
+                var req = await ReadRequest(stream);
+                if (req == null) return;
+                var (status, body, ctype) = Route(req);
+                var head = $"HTTP/1.1 {status} {(status == 200 ? "OK" : "ERR")}\r\n" +
+                           $"Content-Type: {ctype}; charset=utf-8\r\n" +
+                           $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n" +
+                           "Connection: close\r\n\r\n";
+                var buf = Encoding.UTF8.GetBytes(head + body);
+                await stream.WriteAsync(buf);
+                await stream.FlushAsync();
+            }
+            catch (Exception ex)
+            {
+                LogStore.E("API 处理异常: " + ex.Message);
+            }
+        }
+    }
+
+    sealed class Req
+    {
+        public string Method;
+        public string Path;
+        public string Body = "";
+    }
+
+    static async Task<Req> ReadRequest(NetworkStream s)
+    {
+        var buf = new byte[8192];
+        var ms = new MemoryStream();
+        int headerEnd = -1;
+        while (headerEnd < 0 && ms.Length < 32768)
+        {
+            int n = await s.ReadAsync(buf, 0, buf.Length);
+            if (n <= 0) return null;
+            ms.Write(buf, 0, n);
+            var arr = ms.GetBuffer();
+            for (int i = 0; i < ms.Length - 3; i++)
+                if (arr[i] == '\r' && arr[i + 1] == '\n' && arr[i + 2] == '\r' && arr[i + 3] == '\n')
+                { headerEnd = i; break; }
+        }
+        if (headerEnd < 0) return null;
+        var headerText = Encoding.UTF8.GetString(ms.GetBuffer(), 0, headerEnd);
+        var lines = headerText.Split("\r\n");
+        var parts = lines[0].Split(' ');
+        if (parts.Length < 2) return null;
+        int contentLen = 0;
+        foreach (var l in lines.Skip(1))
+        {
+            var idx = l.IndexOf(':');
+            if (idx > 0 && l[..idx].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                int.TryParse(l[(idx + 1)..].Trim(), out contentLen);
+        }
+        var bodyStart = headerEnd + 4;
+        var have = (int)ms.Length - bodyStart;
+        var bodyBuf = new byte[Math.Max(contentLen, 0)];
+        if (contentLen > 0)
+        {
+            if (have >= contentLen) Array.Copy(ms.GetBuffer(), bodyStart, bodyBuf, 0, contentLen);
+            else
+            {
+                Array.Copy(ms.GetBuffer(), bodyStart, bodyBuf, 0, have);
+                int off = have;
+                while (off < contentLen)
+                {
+                    int n = await s.ReadAsync(bodyBuf, off, contentLen - off);
+                    if (n <= 0) break;
+                    off += n;
+                }
+            }
+        }
+        var qIdx = parts[1].IndexOf('?');
+        return new Req
+        {
+            Method = parts[0],
+            Path = qIdx > 0 ? parts[1][..qIdx] : parts[1],
+            Body = contentLen > 0 ? Encoding.UTF8.GetString(bodyBuf) : "",
+        };
+    }
+
+    static string Ok(object data) => JsonSerializer.Serialize(data, JOpts);
+    static string Err(string msg) => JsonSerializer.Serialize(new { error = msg }, JOpts);
+
+    static (int, string, string) Route(Req req)
+    {
+        try
+        {
+            var p = req.Path;
+            if (req.Method == "GET" && (p == "/" || p == "/index.html"))
+                return (200, LoadAsset("ui/index.html"), "text/html");
+            if (req.Method == "GET" && p == "/app.js")
+                return (200, LoadAsset("ui/app.js"), "application/javascript");
+            if (req.Method == "GET" && p == "/style.css")
+                return (200, LoadAsset("ui/style.css"), "text/css");
+
+            if (p == "/api/state" && req.Method == "GET") return (200, Ok(State()), "application/json");
+            if (p == "/api/parse" && req.Method == "POST") return (200, Parse(req.Body), "application/json");
+            if (p == "/api/list" && req.Method == "POST") return (200, ListDir(req.Body), "application/json");
+            if (p == "/api/download" && req.Method == "POST") return (200, Download(req.Body), "application/json");
+            if (p == "/api/tasks" && req.Method == "GET") return (200, Ok(new { tasks = DownloadService.Snapshot() }), "application/json");
+            if (p == "/api/task" && req.Method == "POST") return (200, TaskAction(req.Body), "application/json");
+            if (p == "/api/settings" && req.Method == "GET") return (200, Ok(SettingsStore.Load()), "application/json");
+            if (p == "/api/settings" && req.Method == "POST") return (200, SaveSettings(req.Body), "application/json");
+            if (p == "/api/account" && req.Method == "POST") return (200, SaveAccount(req.Body), "application/json");
+            if (p == "/api/account" && req.Method == "DELETE") return (200, DeleteAccount(req.Body), "application/json");
+            if (p == "/api/login" && req.Method == "POST") return (200, OpenLogin(req.Body), "application/json");
+            if (p == "/api/log" && req.Method == "GET") return (200, Ok(new { lines = LogStore.Tail() }), "application/json");
+            if (p == "/api/tlprobe" && req.Method == "GET") return (200, TlsProbe(), "application/json");
+            return (404, Err("not found"), "application/json");
+        }
+        catch (Exception ex)
+        {
+            LogStore.E("路由异常 " + req.Path + ": " + ex);
+            return (500, Err(ex.Message), "application/json");
+        }
+    }
+
+    static string LoadAsset(string name)
+    {
+        try
+        {
+            using var s = Android.App.Application.Context.Assets.Open(name);
+            using var r = new StreamReader(s, Encoding.UTF8);
+            return r.ReadToEnd();
+        }
+        catch (Exception ex) { return "/* asset missing: " + ex.Message + " */"; }
+    }
+
+    static object State()
+    {
+        var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei };
+        return new
+        {
+            accounts = kinds.Select(k => new
+            {
+                kind = (int)k,
+                name = ShareService.DisplayName(k),
+                loggedIn = AccountStore.IsLoggedIn(k),
+                account = AccountStore.Get(k)?.Name ?? "",
+            }).ToList(),
+            outDir = DownloadService.EffectiveOutDir(),
+            version = "1.0.0",
+        };
+    }
+
+    sealed class ParseReq { public string url { get; set; } public string passcode { get; set; } }
+
+    static string Parse(string body)
+    {
+        var rq = JsonSerializer.Deserialize<ParseReq>(body);
+        var share = ShareService.Parse(rq?.url ?? "");
+        if (!string.IsNullOrWhiteSpace(rq?.passcode)) share.Passcode = rq.passcode.Trim();
+        var cts = new CancellationTokenSource(30000);
+        var (probe, entries) = ShareService.ProbeAsync(share, cts.Token).GetAwaiter().GetResult();
+        return Ok(new
+        {
+            share = new { kind = (int)share.Kind, shareId = share.ShareId, passcode = share.Passcode, rawUrl = share.RawUrl, startFid = share.StartFid },
+            status = probe.Status.ToString(),
+            reason = probe.Reason ?? "",
+            entries = entries.Where(e => e.IsDir || !string.IsNullOrEmpty(e.Name)).Select(e => new
+            {
+                fid = e.Fid, name = e.Name, size = e.Size, isDir = e.IsDir,
+                md5 = e.Md5, sha1 = e.Sha1, sha256 = e.Sha256, token = e.Token,
+            }).ToList(),
+        });
+    }
+
+    sealed class ListReq { public int kind { get; set; } public string shareId { get; set; } public string passcode { get; set; } public string rawUrl { get; set; } public string startFid { get; set; } public string parentFid { get; set; } }
+
+    static string ListDir(string body)
+    {
+        var rq = JsonSerializer.Deserialize<ListReq>(body);
+        var share = new PanShareRef
+        {
+            Kind = (PanKind)rq.kind, ShareId = rq.shareId ?? "", Passcode = rq.passcode ?? "",
+            RawUrl = rq.rawUrl ?? "", StartFid = string.IsNullOrEmpty(rq.startFid) ? "0" : rq.startFid,
+        };
+        var cts = new CancellationTokenSource(30000);
+        var entries = ShareService.ListAsync(share, rq.parentFid, cts.Token).GetAwaiter().GetResult();
+        return Ok(new
+        {
+            entries = entries.Select(e => new
+            {
+                fid = e.Fid, name = e.Name, size = e.Size, isDir = e.IsDir,
+                md5 = e.Md5, sha1 = e.Sha1, sha256 = e.Sha256, token = e.Token,
+            }).ToList(),
+        });
+    }
+
+    sealed class DlFile { public string fid { get; set; } public string name { get; set; } public long size { get; set; } public string md5 { get; set; } public string sha1 { get; set; } public string sha256 { get; set; } public string token { get; set; } }
+    sealed class DlReq
+    {
+        public int kind { get; set; }
+        public string shareId { get; set; }
+        public string passcode { get; set; }
+        public string rawUrl { get; set; }
+        public string startFid { get; set; }
+        public string relDir { get; set; }
+        public string parentFid { get; set; }
+        public List<DlFile> files { get; set; }
+    }
+
+    static string Download(string body)
+    {
+        var rq = JsonSerializer.Deserialize<DlReq>(body);
+        if (rq?.files == null || rq.files.Count == 0) return Err("没有选中文件");
+        var share = new PanShareRef
+        {
+            Kind = (PanKind)rq.kind, ShareId = rq.shareId ?? "", Passcode = rq.passcode ?? "",
+            RawUrl = rq.rawUrl ?? "", StartFid = string.IsNullOrEmpty(rq.startFid) ? "0" : rq.startFid,
+        };
+        var files = rq.files.Select(f => new GeZi.Core.Api.PanFileEntry
+        {
+            Fid = f.fid, Name = f.name, Size = f.size, IsDir = false,
+            Md5 = f.md5, Sha1 = f.sha1, Sha256 = f.sha256, Token = f.token,
+        }).ToList();
+        var cts = new CancellationTokenSource(60000);
+        int n = DownloadService.EnqueueAsync(share, files, rq.relDir ?? "", rq.parentFid ?? "", cts.Token).GetAwaiter().GetResult();
+        return Ok(new { queued = n });
+    }
+
+    sealed class TaskReq { public string id { get; set; } public string action { get; set; } }
+
+    static string TaskAction(string body)
+    {
+        var rq = JsonSerializer.Deserialize<TaskReq>(body);
+        if (rq == null || string.IsNullOrEmpty(rq.id)) return Err("缺少 id");
+        switch (rq.action)
+        {
+            case "pause": DownloadService.Pause(rq.id); break;
+            case "resume": DownloadService.Resume(rq.id); break;
+            case "cancel": DownloadService.Cancel(rq.id); break;
+            case "remove": DownloadService.Remove(rq.id); break;
+            default: return Err("未知动作");
+        }
+        return Ok(new { ok = true });
+    }
+
+    static string SaveSettings(string body)
+    {
+        var s = JsonSerializer.Deserialize<AppSettings>(body) ?? new AppSettings();
+        SettingsStore.Save(s);
+        return Ok(new { ok = true });
+    }
+
+    sealed class AcctReq
+    {
+        public int kind { get; set; }
+        public string cookie { get; set; }
+        public string refreshToken { get; set; }
+        public string accessToken { get; set; }
+        public string panToken { get; set; }
+        public string captchaToken { get; set; }
+        public string deviceId { get; set; }
+        public string name { get; set; }
+    }
+
+    static string SaveAccount(string body)
+    {
+        var rq = JsonSerializer.Deserialize<AcctReq>(body);
+        if (rq == null) return Err("参数错误");
+        var kind = (PanKind)rq.kind;
+        var rec = AccountStore.Get(kind) ?? new AccountRecord();
+        if (!string.IsNullOrEmpty(rq.cookie)) RecCookie(kind, rec, rq.cookie);
+        if (!string.IsNullOrEmpty(rq.refreshToken)) rec.RefreshToken = rq.refreshToken;
+        if (!string.IsNullOrEmpty(rq.accessToken)) rec.AccessToken = rq.accessToken;
+        if (!string.IsNullOrEmpty(rq.panToken)) rec.PanToken = rq.panToken;
+        if (!string.IsNullOrEmpty(rq.captchaToken)) rec.CaptchaToken = rq.captchaToken;
+        if (!string.IsNullOrEmpty(rq.deviceId)) rec.DeviceId = rq.deviceId;
+        if (!string.IsNullOrEmpty(rq.name)) rec.Name = rq.name;
+        AccountStore.Save(kind, rec);
+
+        // 保存后立刻校验（拿昵称）
+        try
+        {
+            var p = ShareService.GetProvider(kind);
+            var t = new CancellationTokenSource(15000);
+            var (ok, nick) = p.ValidateAsync(t.Token).GetAwaiter().GetResult();
+            if (ok && !string.IsNullOrEmpty(nick))
+            {
+                rec.Name = nick;
+                AccountStore.Save(kind, rec);
+            }
+            return Ok(new { ok, nick, error = ok ? "" : (p.LastError ?? "校验失败") });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new { ok = false, nick = "", error = ex.Message });
+        }
+    }
+
+    static void RecCookie(PanKind kind, AccountRecord rec, string cookie)
+    {
+        if (kind == PanKind.Quark) rec.QuarkCookie = cookie;
+        else if (kind == PanKind.Uc) rec.UcCookie = cookie;
+        else rec.QuarkCookie = cookie;
+    }
+
+    static string DeleteAccount(string body)
+    {
+        var rq = JsonSerializer.Deserialize<AcctReq>(body);
+        if (rq != null) AccountStore.Remove((PanKind)rq.kind);
+        return Ok(new { ok = true });
+    }
+
+    /// <summary>TLS 指纹墙实测：.NET HttpClient 能否直达 pan.quark.cn。</summary>
+    static string TlsProbe()
+    {
+        try
+        {
+            using var cts = new System.Threading.CancellationTokenSource(12000);
+            using var http = new HttpClient();
+            var resp = http.GetAsync("https://pan.quark.cn/", System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cts.Token)
+                .GetAwaiter().GetResult();
+            return Ok(new { ok = true, status = (int)resp.StatusCode, server = resp.Headers.Server?.ToString() ?? "" });
+        }
+        catch (Exception ex)
+        {
+            var inner = ex.InnerException ?? ex;
+            return Ok(new { ok = false, error = inner.GetType().Name + ": " + inner.Message });
+        }
+    }
+
+    sealed class LoginReq { public int kind { get; set; } }
+
+    static string OpenLogin(string body)
+    {
+        var rq = JsonSerializer.Deserialize<LoginReq>(body);
+        var intent = new Android.Content.Intent(Android.App.Application.Context, typeof(LoginActivity));
+        intent.PutExtra("kind", rq?.kind ?? 0);
+        intent.AddFlags(Android.Content.ActivityFlags.NewTask);
+        Android.App.Application.Context.StartActivity(intent);
+        return Ok(new { ok = true });
+    }
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <!-- 鸽子身体（流线型） -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M34,62 C38,50 50,42 64,44 C70,45 75,48 78,52 L86,49 L80,56 C80,64 73,70 64,71 C52,72 41,69 34,62 Z" />
+  <!-- 翅膀（上扬） -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M50,54 C54,44 62,37 72,35 C70,42 66,49 59,54 Z" />
+  <!-- 下载箭头（鸽子衔着的信件/箭头） -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M50,76 L58,76 L58,84 L64,84 L54,92 L44,84 L50,84 Z" />
+  <!-- 眼睛 -->
+  <path
+      android:fillColor="#1D4ED8"
+      android:pathData="M70,52 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+</vector>
