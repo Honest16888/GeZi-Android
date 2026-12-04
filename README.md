@@ -20,7 +20,8 @@
 
 ## 📲 安装
 
-1. 打开 Release 页面下载最新 `com.gezi.downloader-Signed.apk`
+1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
+   直链：[com.gezi.downloader-v1.1.0-Signed.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.1.0/com.gezi.downloader-v1.1.0-Signed.apk)（约 31 MB）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
