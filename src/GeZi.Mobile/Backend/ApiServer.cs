@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -15,11 +17,21 @@ public static class ApiServer
 
     static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public static void Start(int port = 0)
+    public static void Start(int port = 49527)
     {
         if (_running) return;
-        _listener = new TcpListener(IPAddress.Loopback, port);
-        _listener.Start();
+        // 固定端口:WebView origin 稳定,localStorage(须知同意标记)跨启动保留;被占用才回退随机口
+        try
+        {
+            _listener = new TcpListener(IPAddress.Loopback, port);
+            _listener.Start();
+        }
+        catch (SocketException)
+        {
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            LogStore.I("端口 " + port + " 被占用,回退随机端口(下次启动尝试恢复)");
+        }
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _running = true;
         _ = Task.Run(AcceptLoop);
@@ -133,6 +145,68 @@ public static class ApiServer
     static string Ok(object data) => JsonSerializer.Serialize(data, JOpts);
     static string Err(string msg) => JsonSerializer.Serialize(new { error = msg }, JOpts);
 
+    /// <summary>「使用前须知」同意标记写入 settings.json —— 比 localStorage 可靠(端口/来源变化不丢)。</summary>
+    static string Agree()
+    {
+        var s = SettingsStore.Load();
+        s.Agreed = true;
+        SettingsStore.Save(s);
+        return Ok(new { ok = true });
+    }
+
+    static readonly HttpClient _speedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+
+    /// <summary>网盘测速:测首字节延时(TTFB)+ 实测吞吐。读首页正文最多 512KB / 6 秒。</summary>
+    static string SpeedTest(string body)
+    {
+        int kind = 0;
+        try { kind = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("kind").GetInt32(); } catch { }
+        var targets = new (int k, string url)[]
+        {
+            (0, "https://pan.quark.cn/"),
+            (1, "https://drive.uc.cn/"),
+            (2, "https://www.alipan.com/"),
+            (3, "https://pan.xunlei.com/"),
+        };
+        string url = null;
+        foreach (var t in targets) if (t.k == kind) url = t.url;
+        if (url == null) return Err("未知网盘");
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+            using var resp = _speedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead)
+                .GetAwaiter().GetResult();
+            long ttfb = sw.ElapsedMilliseconds;
+
+            long bytes = 0;
+            var buf = new byte[8192];
+            using (var stream = resp.Content.ReadAsStream())
+            {
+                var cap = Stopwatch.StartNew();
+                while (bytes < 512 * 1024 && cap.ElapsedMilliseconds < 6000)
+                {
+                    int n = stream.Read(buf, 0, buf.Length);
+                    if (n <= 0) break;
+                    bytes += n;
+                }
+            }
+            long totalMs = sw.ElapsedMilliseconds;
+            // 吞吐按「拿到正文后的耗时」算,扣掉 TTFB,避免延时虚增速度误差
+            long xferMs = Math.Max(1, totalMs - ttfb);
+            double kbps = bytes * 8.0 / xferMs; // kbit/s → 展示层再换算 KB/s 用 bytes
+            double kbPerSec = bytes / 1024.0 / (xferMs / 1000.0);
+            return Ok(new { kind, ok = true, latencyMs = ttfb, kbps = Math.Round(kbPerSec, 1), bytes });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new { kind, ok = false, error = ex.GetBaseException().Message });
+        }
+    }
+
     static (int, string, string) Route(Req req)
     {
         try
@@ -158,6 +232,8 @@ public static class ApiServer
             if (p == "/api/login" && req.Method == "POST") return (200, OpenLogin(req.Body), "application/json");
             if (p == "/api/log" && req.Method == "GET") return (200, Ok(new { lines = LogStore.Tail() }), "application/json");
             if (p == "/api/tlprobe" && req.Method == "GET") return (200, TlsProbe(), "application/json");
+            if (p == "/api/speedtest" && req.Method == "POST") return (200, SpeedTest(req.Body), "application/json");
+            if (p == "/api/agree" && req.Method == "POST") return (200, Agree(), "application/json");
             return (404, Err("not found"), "application/json");
         }
         catch (Exception ex)

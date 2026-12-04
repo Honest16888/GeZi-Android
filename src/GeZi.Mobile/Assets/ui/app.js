@@ -254,13 +254,30 @@ async function loadAccounts() {
       '<span class="ico">' + ['🕊️', '🦅', '☁️', '⚡'][a.kind] + '</span>' +
       '<div class="mid"><b>' + a.name + '</b>' +
       '<span class="' + (a.loggedIn ? 'on' : '') + '">' +
-      (a.loggedIn ? ('已登录' + (a.account ? ' · ' + esc(a.account) : '')) : '未登录') + '</span></div>' +
+      (a.loggedIn ? ('已登录' + (a.account ? ' · ' + esc(a.account) : '')) : '未登录') + '</span>' +
+      '<span class="spd" id="spd' + a.kind + '"></span></div>' +
+      '<button class="small" data-act="speed">测速</button>' +
       '<button class="small primary" data-act="login">登录</button>' +
       (a.loggedIn ? '<button class="small" data-act="logout">退出</button>' : '') +
       '</div>'
     ).join('');
     $$('#acctCard button').forEach(b => b.onclick = async () => {
       const k = +b.closest('.acct').dataset.k;
+      if (b.dataset.act === 'speed') {
+        if (b.classList.contains('busy')) return;
+        const el = document.getElementById('spd' + k);
+        b.classList.add('busy'); b.textContent = '测速中…';
+        if (el) { el.textContent = ''; el.className = 'spd'; }
+        api('/api/speedtest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: k }) })
+          .then(r => {
+            if (!el) return;
+            if (r.ok) { el.textContent = '⏱ ' + r.latencyMs + 'ms · ' + (r.kbps >= 1024 ? (r.kbps / 1024).toFixed(1) + ' MB/s' : Math.round(r.kbps) + ' KB/s'); el.className = 'spd ok'; }
+            else { el.textContent = '✖ ' + (r.error || '测速失败'); el.className = 'spd err'; }
+          })
+          .catch(e => { if (el) { el.textContent = '✖ ' + e.message; el.className = 'spd err'; } })
+          .finally(() => { b.classList.remove('busy'); b.textContent = '测速'; });
+        return;
+      }
       try {
         if (b.dataset.act === 'login') { await post('/api/login', { kind: k }); toast('已打开登录页'); }
         else { await api('/api/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: k }) }); toast('已退出'); loadAccounts(); refreshState(); }
@@ -310,14 +327,23 @@ async function loadLog() {
 
 /* ---------- 首次启动：须知弹窗 ---------- */
 function checkFirstLaunch() {
-  try {
-    if (!localStorage.getItem('gezi_agreed')) {
-      document.getElementById('firstLaunch').classList.remove('hidden');
+  // 本地缓存先判(快);后端 settings.json 为准 —— localStorage 丢失时也能恢复
+  var cached = false;
+  try { cached = !!localStorage.getItem('gezi_agreed'); } catch (e) {}
+  if (cached) return;
+  api('/api/settings').then(function (s) {
+    if (s && s.agreed) {
+      try { localStorage.setItem('gezi_agreed', '1'); } catch (e) {}
+      return;
     }
-  } catch (e) { document.getElementById('firstLaunch').classList.remove('hidden'); }
+    document.getElementById('firstLaunch').classList.remove('hidden');
+  }).catch(function () {
+    document.getElementById('firstLaunch').classList.remove('hidden');
+  });
 }
 document.getElementById('btnAgree').onclick = function () {
   try { localStorage.setItem('gezi_agreed', '1'); } catch (e) {}
+  api('/api/agree', { method: 'POST' }).catch(function () {});
   document.getElementById('firstLaunch').classList.add('hidden');
 };
 

@@ -4,6 +4,7 @@ namespace GeZi.Mobile.Backend;
 
 public class AppSettings
 {
+    public bool Agreed { get; set; }
     public string OutDir { get; set; } = "";
     public int ConcurrentTasks { get; set; } = 2;
     public bool StrictVerify { get; set; } = false;
