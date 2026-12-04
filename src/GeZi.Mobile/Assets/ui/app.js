@@ -164,11 +164,17 @@ function shareObj() {
 }
 
 $('#btnAll').onclick = () => {
-  $$('#filelist input[type=checkbox]').forEach(cb => { cb.checked = true; selected.add(cb.dataset.fid); });
+  const cbs = $$('#filelist input[type=checkbox]');
+  if (!cbs.length) { toast('当前目录只有文件夹,点进文件夹后才能选文件'); return; }
+  cbs.forEach(cb => { cb.checked = true; selected.add(cb.dataset.fid); });
+  toast('已选中 ' + selected.size + ' 个文件');
 };
 $('#btnNone').onclick = () => {
-  $$('#filelist input[type=checkbox]').forEach(cb => cb.checked = false);
+  const cbs = $$('#filelist input[type=checkbox]');
+  const had = cbs.some(cb => cb.checked) || selected.size > 0;
+  cbs.forEach(cb => cb.checked = false);
   selected.clear();
+  toast(had ? '已清空选择' : '当前没有选中的文件');
 };
 
 $('#btnDownload').onclick = async () => {
