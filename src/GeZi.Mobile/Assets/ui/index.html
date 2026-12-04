@@ -74,9 +74,10 @@
   </div>
   <div class="card about">
     <h3>关于 / 开源声明</h3>
-    <p>版本 1.1.0 · 本应用完全离线本地运行,数据不上传。</p>
+    <p>版本 1.1.1 · 本应用完全离线本地运行,数据不上传。</p>
     <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有。</p>
     <p>请仅下载你有权保存的内容,因使用产生的后果由使用者自行承担;本应用与各网盘官方无关联。</p>
+    <p class="pv"><a href="#" id="btnPrivacy2" style="text-align:left">查看完整隐私政策 →</a></p>
   </div>
 </main>
 
@@ -97,16 +98,80 @@
       <h4>📜 开源声明</h4>
       <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a> 二次开发,遵循 <b>AGPL-3.0</b> 协议,桌面版版权归原作者所有。</p>
     </div>
+    <p class="pv"><a href="#" id="btnPrivacy1">查看完整隐私政策 →</a></p>
     <button id="btnAgree" class="primary wide">我已阅读并同意,开始使用</button>
   </div>
 </div>
 
 <nav>
-  <a data-p="home" class="on">📥 下载</a>
-  <a data-p="tasks">📋 任务</a>
-  <a data-p="acct">👤 账号</a>
-  <a data-p="set">⚙️ 设置</a>
+  <i id="navInd"></i>
+  <a data-p="home" class="on"><span class="ic">📥</span>下载</a>
+  <a data-p="tasks"><span class="ic">📋</span>任务</a>
+  <a data-p="acct"><span class="ic">👤</span>账号</a>
+  <a data-p="set"><span class="ic">⚙️</span>设置</a>
 </nav>
+<div id="privacyView" class="hidden">
+  <div class="pvhead">
+    <button id="btnPrivacyBack" class="small">← 返回</button>
+    <h2>隐私政策</h2>
+  </div>
+  <div class="pvbody">
+    <div class="updated">最后更新:2026-12-04 · 版本 1.1.1</div>
+    <p>欢迎使用<b>「鸽子下载」</b>(以下简称"本应用")。本政策说明我们在你使用本应用时如何处理相关信息。我们坚持<b>最小化收集、纯本地处理</b>原则。</p>
+
+    <h3>一、我们收集的信息</h3>
+    <p><b>1. 账号凭证(仅存本机):</b>你在应用内登录网盘时,WebView 会读取该网盘签发的 Cookie / 令牌(如夸克 <code>__pus/__puus</code>、迅雷 <code>pan_token</code> 等)。这些凭证<b>只写入本应用私有目录</b>(<code>/data/data/com.gezi.downloader/files/</code>)的 <code>accounts.json</code>,用于代你访问对应网盘。</p>
+    <p><b>2. 应用设置:</b>保存目录、并发数、线程数等,存于本机 <code>settings.json</code>。</p>
+    <p><b>3. 下载内容:</b>你解析的分享链接、文件名与下载文件本身,仅在本机处理,保存至你指定的目录。</p>
+    <p><b>我们不收集:</b>姓名、手机号、邮箱、设备通讯录、位置信息、使用统计、崩溃日志上传。本应用<b>无任何埋点、统计 SDK 或广告 SDK</b>。</p>
+
+    <h3>二、信息的使用</h3>
+    <ul>
+      <li>账号凭证 → 仅用于调用对应网盘官方接口(列目录 / 取直链 / 下载);</li>
+      <li>下载请求 → <b>直连各网盘官方服务器</b>(pan.quark.cn、drive.uc.cn、www.alipan.com、pan.xunlei.com 等),不经任何第三方中转;</li>
+      <li>设置与日志 → 仅用于本机功能呈现,日志只保存在内存与本机页面中。</li>
+    </ul>
+
+    <h3>三、信息的存储与安全</h3>
+    <ul>
+      <li>所有数据存储于<b>应用沙盒私有目录</b>,受 Android 系统级隔离保护;</li>
+      <li>凭证文件不做云端同步、不备份到外部;</li>
+      <li>应用内本地 API 仅监听 <code>127.0.0.1</code>(本机回环),外部设备无法访问;</li>
+      <li>卸载应用即删除全部账号与设置数据。</li>
+    </ul>
+
+    <h3>四、权限用途</h3>
+    <ul>
+      <li><b>互联网</b>:解析分享、获取直链、执行下载;</li>
+      <li><b>所有文件访问</b>:向公共下载目录写入文件(可在系统设置中随时关闭,关闭后仅能下载至应用私有目录);</li>
+      <li><b>通知</b>:展示下载进度与完成提醒,可拒绝。</li>
+    </ul>
+
+    <h3>五、信息的共享与转让</h3>
+    <p>我们<b>不会出售</b>你的信息,也<b>不会与任何第三方共享</b>——唯一的"接收方"是你自己访问的网盘官方服务器。法律法规要求披露的情形除外。</p>
+
+    <h3>六、你的权利</h3>
+    <ul>
+      <li><b>查看/清除凭证</b>:设置页可随时退出登录,或在系统「应用信息 → 存储」中清除数据;</li>
+      <li><b>拒绝授权</b>:拒绝存储/通知权限不影响核心解析功能;</li>
+      <li><b>导出与删除</b>:你可随时删除下载目录中的文件。</li>
+    </ul>
+
+    <h3>七、未成年人保护</h3>
+    <p>本应用不面向 14 周岁以下未成年人,亦不故意收集其信息。若监护人发现未成年人向我们提供了信息,可通过下方联系方式告知,我们将尽快删除。</p>
+
+    <h3>八、政策的更新</h3>
+    <p>政策如有实质变更,将在应用内「使用前须知」或本页面显著位置提示。继续使用视为接受更新后的政策。</p>
+
+    <h3>九、开源与第三方声明</h3>
+    <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有;本应用不含第三方统计/广告组件。</p>
+
+    <h3>十、联系我们</h3>
+    <p>对本政策有疑问、建议或投诉,请通过 GitHub Issues 联系:<br>
+    <a href="https://github.com/Honest16888/GeZi-Android/issues" target="_blank" rel="noopener">github.com/Honest16888/GeZi-Android/issues</a></p>
+  </div>
+</div>
+
 <div id="toast"></div>
 <script src="/app.js"></script>
 </body>

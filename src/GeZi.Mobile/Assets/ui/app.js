@@ -37,16 +37,30 @@ function fmtSize(n) {
 }
 
 /* ---------- 导航 ---------- */
+function moveInd(a) {
+  const ind = $('#navInd');
+  if (!ind || !a) return;
+  ind.style.transform = 'translateX(' + (a.offsetLeft + a.offsetWidth / 2 - 13) + 'px)';
+}
+function animPage(p) {
+  p.classList.remove('hidden');
+  p.style.animation = 'none';
+  void p.offsetWidth;
+  p.style.animation = '';
+}
 $$('nav a').forEach(a => a.onclick = () => {
   $$('nav a').forEach(x => x.classList.remove('on'));
   a.classList.add('on');
   $$('.page').forEach(p => p.classList.add('hidden'));
-  $('#page-' + a.dataset.p).classList.remove('hidden');
+  animPage($('#page-' + a.dataset.p));
+  moveInd(a);
   if (a.dataset.p === 'tasks') loadTasks();
   if (a.dataset.p === 'acct') loadAccounts();
   if (a.dataset.p === 'set') loadSettings();
   if (a.dataset.p === 'set') loadLog();
 });
+window.addEventListener('resize', () => moveInd($('nav a.on')));
+setTimeout(() => moveInd($('nav a.on')), 60);
 
 /* ---------- 账号条 ---------- */
 async function refreshState() {
@@ -172,9 +186,11 @@ $('#btnDownload').onclick = async () => {
   } catch (e) { toast('加入失败：' + e.message); }
 };
 function switchTab(p) {
+  const target = $$('nav a').find(x => x.dataset.p === p);
   $$('nav a').forEach(x => x.classList.toggle('on', x.dataset.p === p));
   $$('.page').forEach(x => x.classList.add('hidden'));
-  $('#page-' + p).classList.remove('hidden');
+  animPage($('#page-' + p));
+  if (target) moveInd(target);
   if (p === 'tasks') loadTasks();
 }
 
@@ -323,6 +339,21 @@ document.getElementById('btnCopyDir').onclick = function (e) {
   var st = window.__state;
   if (st && st.outDir) copyText(st.outDir);
 };
+
+/* ---------- 隐私政策全屏页 ---------- */
+function openPrivacy() {
+  const v = document.getElementById('privacyView');
+  v.classList.remove('hidden');
+  v.scrollTop = 0;
+}
+function closePrivacy() {
+  document.getElementById('privacyView').classList.add('hidden');
+}
+var _p1 = document.getElementById('btnPrivacy1');
+if (_p1) _p1.onclick = function (e) { e.preventDefault(); openPrivacy(); };
+var _p2 = document.getElementById('btnPrivacy2');
+if (_p2) _p2.onclick = function (e) { e.preventDefault(); openPrivacy(); };
+document.getElementById('btnPrivacyBack').onclick = closePrivacy;
 
 /* ---------- 初始化 ---------- */
 checkFirstLaunch();
