@@ -42,6 +42,7 @@ public class MainActivity : Activity
         ws.JavaScriptEnabled = true;
         ws.DomStorageEnabled = true;
         ws.MediaPlaybackRequiresUserGesture = false;
+        _web.LongClickable = true;   // 长按弹出系统选择/粘贴菜单的底座
         WebView.SetWebContentsDebuggingEnabled(true);
         _web.SetWebViewClient(new UiClient(this));
         root.AddView(_web);

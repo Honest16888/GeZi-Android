@@ -268,6 +268,25 @@ public static class ApiServer
         await s.FlushAsync();
     }
 
+    /// <summary>读系统剪贴板(应用内「粘贴」按钮用;WebView 长按粘贴在部分机型上不稳)。</summary>
+    static string ClipRead()
+    {
+        try
+        {
+            var ctx = Android.App.Application.Context;
+            var cm = ctx.GetSystemService(Android.Content.Context.ClipboardService)
+                as Android.Content.ClipboardManager;
+            var clip = cm == null ? null : cm.PrimaryClip;
+            if (clip != null && clip.ItemCount > 0)
+            {
+                var t = clip.GetItemAt(0).CoerceToText(ctx);
+                return Ok(new { text = t == null ? "" : t.ToString() });
+            }
+            return Ok(new { text = "" });
+        }
+        catch (Exception ex) { return Err(ex.Message); }
+    }
+
     /// <summary>播放优先窗:把播放位置附近的分片提前下载(引擎 SetPlaybackPriority)。</summary>
     static string Priority(string body)
     {
@@ -380,6 +399,7 @@ public static class ApiServer
             if (p == "/api/tlprobe" && req.Method == "GET") return (200, TlsProbe(), "application/json");
             if (p == "/api/speedtest" && req.Method == "POST") return (200, SpeedTest(req.Body), "application/json");
             if (p == "/api/agree" && req.Method == "POST") return (200, Agree(), "application/json");
+            if (p == "/api/clip" && req.Method == "GET") return (200, ClipRead(), "application/json");
             if (p == "/api/priority" && req.Method == "POST") return (200, Priority(req.Body), "application/json");
             if (p == "/api/open" && req.Method == "POST") return (200, OpenExternal(req.Body), "application/json");
             return (404, Err("not found"), "application/json");

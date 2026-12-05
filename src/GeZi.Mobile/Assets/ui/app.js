@@ -77,6 +77,34 @@ async function refreshState() {
 window.__refreshState = refreshState;
 
 /* ---------- 解析 ---------- */
+/* ---- 链接框:快捷粘贴 / 快捷清除(长按粘贴不稳的兜底) ---- */
+function refreshUrlBtns() {
+  const has = $('#url').value.trim().length > 0;
+  $('#btnClearUrl').classList.toggle('hidden', !has);
+}
+$('#url').addEventListener('input', refreshUrlBtns);
+refreshUrlBtns();
+$('#btnClearUrl').onclick = function () {
+  $('#url').value = '';
+  refreshUrlBtns();
+  $('#url').focus();
+};
+$('#btnPasteUrl').onclick = async function () {
+  let text = '';
+  try {
+    const r = await api('/api/clip');
+    text = (r && r.text) || '';
+  } catch (e) { }
+  if (!text && navigator.clipboard && navigator.clipboard.readText) {
+    try { text = await navigator.clipboard.readText(); } catch (e) { }
+  }
+  text = (text || '').trim();
+  if (!text) { toast('剪贴板是空的'); return; }
+  $('#url').value = text;
+  refreshUrlBtns();
+  toast('已粘贴');
+};
+
 $('#btnParse').onclick = async () => {
   if (parseBusy) return;
   const url = $('#url').value.trim();

@@ -12,6 +12,12 @@ main{padding:12px 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 h3{font-size:15px;margin-bottom:10px;color:var(--sub)}
 .row{display:flex;gap:8px;margin-bottom:8px}
+.inputwrap{position:relative;flex:1;min-width:0;display:flex}
+.inputwrap input{flex:1;min-width:0;padding-right:36px}
+.ibtn{position:absolute;right:5px;top:9px;border:none;background:#2a3340;color:var(--sub);width:26px;height:26px;padding:0;border-radius:50%;font-size:13px;line-height:1}
+.ibtn:active{background:#38445a}
+/* 长按粘贴加固:允许输入框原生选择/呼出系统菜单 */
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 input,button{font:inherit;border-radius:8px;border:1px solid var(--line);background:#0d1117;color:var(--fg);padding:10px 12px}
 input{flex:1;min-width:0}
 button{cursor:pointer;white-space:nowrap}
