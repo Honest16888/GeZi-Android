@@ -1,0 +1,24 @@
+# GeZi 鸽子下载 · Docker/NAS 部署
+# 用法(在本文件所在目录执行):
+#   docker compose up -d --build
+# 然后浏览器访问 http://<NAS-IP>:49527
+services:
+  gezi:
+    build:
+      # 构建上下文 = 两个仓库的父目录(Dockerfile 需要同时 COPY GeZi-downloader 与 GeZiMobile)
+      context: ../..
+      dockerfile: GeZiMobile/docker/Dockerfile
+    image: gezi-mobile:latest
+    container_name: gezi
+    ports:
+      - "49527:49527"
+    volumes:
+      # 账号 / 设置 / 任务持久化
+      - ./data:/data
+      # 下载目录:改成你 NAS 上的实际共享目录,如 /volume1/downloads
+      - ./downloads:/downloads
+    environment:
+      - GEZI_DATA=/data
+      - GEZI_OUT=/downloads
+      - TZ=Asia/Shanghai
+    restart: unless-stopped

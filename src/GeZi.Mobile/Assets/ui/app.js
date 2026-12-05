@@ -91,14 +91,21 @@ $('#btnClearUrl').onclick = function () {
 };
 $('#btnPasteUrl').onclick = async function () {
   let text = '';
+  let unsupported = false;
   try {
     const r = await api('/api/clip');
     text = (r && r.text) || '';
+    unsupported = !!(r && r.unsupported);
   } catch (e) { }
   if (!text && navigator.clipboard && navigator.clipboard.readText) {
     try { text = await navigator.clipboard.readText(); } catch (e) { }
   }
   text = (text || '').trim();
+  if (!text && unsupported) {
+    // Docker/NAS: 服务端与浏览器都读不到剪贴板 → 手动粘贴兜底
+    const t = prompt('剪贴板不可直接读取,请粘贴分享链接:');
+    if (t) text = t.trim();
+  }
   if (!text) { toast('剪贴板是空的'); return; }
   $('#url').value = text;
   refreshUrlBtns();
@@ -291,12 +298,28 @@ async function loadAccounts() {
       (a.loggedIn ? ('已登录' + (a.account ? ' · ' + esc(a.account) : '')) : '未登录') + '</span>' +
       '<span class="spd" id="spd' + a.kind + '"></span></div>' +
       '<button class="small" data-act="speed">测速</button>' +
-      '<button class="small primary" data-act="login">登录</button>' +
+      (st.platform === 'android'
+        ? '<button class="small primary" data-act="login">登录</button>'
+        : '<button class="small primary" data-act="import">导Cookie</button>') +
       (a.loggedIn ? '<button class="small" data-act="logout">退出</button>' : '') +
       '</div>'
     ).join('');
     $$('#acctCard button').forEach(b => b.onclick = async () => {
       const k = +b.closest('.acct').dataset.k;
+      if (b.dataset.act === 'import') {
+        const t = prompt('粘贴该网盘的 Cookie(浏览器登录后复制):');
+        if (!t || !t.trim()) return;
+        b.classList.add('busy');
+        api('/api/account', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: k, cookie: t.trim() }),
+        }).then(r => {
+          toast(r.ok ? ('导入成功' + (r.nick ? ' · ' + r.nick : '')) : ('导入失败:' + (r.error || '校验不通过')));
+          loadAccounts(); refreshState();
+        }).catch(e => toast(e.message))
+          .finally(() => b.classList.remove('busy'));
+        return;
+      }
       if (b.dataset.act === 'speed') {
         if (b.classList.contains('busy')) return;
         const el = document.getElementById('spd' + k);
@@ -352,7 +375,10 @@ function seekPriority() {
 document.getElementById('plClose').onclick = closePlayer;
 document.getElementById('plExt').onclick = function () {
   if (!plId) return;
-  post('/api/open', { id: plId }).then(function (r) { if (r && r.error) toast(r.error); }).catch(function (e) { toast(e.message); });
+  post('/api/open', { id: plId }).then(function (r) {
+    if (r && r.error) { toast(r.error); return; }
+    if (r && r.url) window.open(r.url, '_blank');   // headless: 浏览器新标签播放
+  }).catch(function (e) { toast(e.message); });
 };
 (function () {
   const v = document.getElementById('player');

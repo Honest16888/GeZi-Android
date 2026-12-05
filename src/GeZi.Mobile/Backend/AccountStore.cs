@@ -26,7 +26,7 @@ public static class AccountStore
     static Dictionary<int, AccountRecord> _cache;
 
     static string PathFile =>
-        System.IO.Path.Combine(Android.App.Application.Context.FilesDir.AbsolutePath, "accounts.json");
+        System.IO.Path.Combine(Platform.DataDir, "accounts.json");
 
     static Dictionary<int, AccountRecord> LoadAll()
     {

@@ -23,7 +23,11 @@ public static class ApiServer
         // 固定端口:WebView origin 稳定,localStorage(须知同意标记)跨启动保留;被占用才回退随机口
         try
         {
-            _listener = new TcpListener(IPAddress.Loopback, port);
+#if ANDROID
+            _listener = new TcpListener(IPAddress.Loopback, port);   // 仅本机(WebView 同源)
+#else
+            _listener = new TcpListener(IPAddress.Any, port);        // Docker/NAS: 局域网可访问
+#endif
             _listener.Start();
         }
         catch (SocketException)
@@ -271,6 +275,7 @@ public static class ApiServer
     /// <summary>读系统剪贴板(应用内「粘贴」按钮用;WebView 长按粘贴在部分机型上不稳)。</summary>
     static string ClipRead()
     {
+#if ANDROID
         try
         {
             var ctx = Android.App.Application.Context;
@@ -285,6 +290,10 @@ public static class ApiServer
             return Ok(new { text = "" });
         }
         catch (Exception ex) { return Err(ex.Message); }
+#else
+        // headless: 服务端无剪贴板,标记 unsupported → 前端走 prompt 手动粘贴兜底
+        return Ok(new { text = "", unsupported = true });
+#endif
     }
 
     /// <summary>播放优先窗:把播放位置附近的分片提前下载(引擎 SetPlaybackPriority)。</summary>
@@ -309,12 +318,17 @@ public static class ApiServer
             var id = d.GetProperty("id").GetString();
             var dest = DownloadService.GetDest(id);
             if (string.IsNullOrEmpty(dest)) return Err("任务不存在");
+#if ANDROID
             var url = "http://127.0.0.1:" + Port + "/api/stream/" + id;
             var intent = new Android.Content.Intent(Android.Content.Intent.ActionView);
             intent.SetDataAndType(Android.Net.Uri.Parse(url), MimeOf(dest));
             intent.AddFlags(Android.Content.ActivityFlags.NewTask);
             Android.App.Application.Context.StartActivity(intent);
             return Ok(new { ok = true });
+#else
+            // headless: 返回相对地址,浏览器新标签打开(同源)
+            return Ok(new { ok = true, url = "/api/stream/" + id });
+#endif
         }
         catch (Exception ex) { return Err("无法打开外部播放器: " + ex.Message); }
     }
@@ -415,7 +429,11 @@ public static class ApiServer
     {
         try
         {
+#if ANDROID
             using var s = Android.App.Application.Context.Assets.Open(name);
+#else
+            using var s = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
+#endif
             using var r = new StreamReader(s, Encoding.UTF8);
             return r.ReadToEnd();
         }
@@ -435,7 +453,12 @@ public static class ApiServer
                 account = AccountStore.Get(k)?.Name ?? "",
             }).ToList(),
             outDir = DownloadService.EffectiveOutDir(),
-            version = "1.0.0",
+#if ANDROID
+            platform = "android",
+#else
+            platform = "headless",
+#endif
+            version = "1.2.2",
         };
     }
 
@@ -621,11 +644,15 @@ public static class ApiServer
 
     static string OpenLogin(string body)
     {
+#if ANDROID
         var rq = JsonSerializer.Deserialize<LoginReq>(body);
         var intent = new Android.Content.Intent(Android.App.Application.Context, typeof(LoginActivity));
         intent.PutExtra("kind", rq?.kind ?? 0);
         intent.AddFlags(Android.Content.ActivityFlags.NewTask);
         Android.App.Application.Context.StartActivity(intent);
         return Ok(new { ok = true });
+#else
+        return Err("Docker 版请在账号页点「导Cookie」粘贴导入");
+#endif
     }
 }

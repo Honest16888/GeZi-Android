@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GeZi.Headless</AssemblyName>
+    <RootNamespace>GeZi.Mobile</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GeZi.Core\GeZi.Core.csproj" />
+    <ProjectReference Include="..\GeZi.Providers\GeZi.Providers.csproj" />
+    <ProjectReference Include="..\GeZi.DownloadEngine\GeZi.DownloadEngine.csproj" />
+  </ItemGroup>
+
+  <!-- 复用 Android 宿主的 Backend 层(已用 #if ANDROID 解耦);排除 Android Service -->
+  <ItemGroup>
+    <Compile Include="..\GeZi.Mobile\Backend\*.cs"
+             Exclude="..\GeZi.Mobile\Backend\DownloadForegroundService.cs"
+             LinkBase="Backend" />
+  </ItemGroup>
+
+  <!-- UI 静态资源:输出到 ui/,LoadAsset 按 AppContext.BaseDirectory/ui/ 读取 -->
+  <ItemGroup>
+    <Content Include="..\GeZi.Mobile\Assets\ui\**\*"
+             LinkBase="ui"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

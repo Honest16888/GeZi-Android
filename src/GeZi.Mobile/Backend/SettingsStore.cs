@@ -20,7 +20,7 @@ public static class SettingsStore
     static AppSettings _cache;
 
     static string PathFile =>
-        System.IO.Path.Combine(Android.App.Application.Context.FilesDir.AbsolutePath, "settings.json");
+        System.IO.Path.Combine(Platform.DataDir, "settings.json");
 
     public static AppSettings Load()
     {

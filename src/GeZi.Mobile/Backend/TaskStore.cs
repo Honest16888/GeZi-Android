@@ -41,7 +41,7 @@ public static class TaskStore
     static readonly object _lock = new();
 
     static string PathFile =>
-        System.IO.Path.Combine(Android.App.Application.Context.FilesDir.AbsolutePath, "tasks.json");
+        System.IO.Path.Combine(Platform.DataDir, "tasks.json");
 
     public static List<SavedTask> Load()
     {

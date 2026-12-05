@@ -169,6 +169,47 @@ GeZiMobile/
 - 详见 [NOTICE](NOTICE) 文件。
 - 本项目整体遵循 **[AGPL-3.0](LICENSE)** 协议开源。
 
+## 🐳 Docker / NAS 部署（无头版）
+
+不想装 APK、想在 NAS/服务器上 7×24 后台下载？用 **GeZi.Headless** 无头宿主：
+同一套 Backend + 同一套网页 UI，浏览器访问 `http://<NAS-IP>:49527` 即用。
+
+### 前提
+
+- 服务器上同时克隆**两个仓库**（构建上下文需要链接的原项目源码）：
+  ```bash
+  git clone https://github.com/YOUR_NAME/GeZi-Android.git
+  git clone https://github.com/huaotem-bot/GeZi-downloader.git   # 必需依赖
+  ```
+- 已安装 Docker（含 compose 插件）
+
+### 启动
+
+```bash
+cd GeZiMobile/docker
+docker compose up -d --build
+```
+
+浏览器打开 `http://<NAS-IP>:49527` → 账号页点 **「导Cookie」** 粘贴网盘 Cookie 完成登录
+（无头环境没有内置 WebView，登录方式与手机版不同）。
+
+### 配置
+
+| 项 | 说明 |
+|----|------|
+| 下载目录 | `docker-compose.yml` 中 `./downloads:/downloads`，改成 NAS 实际共享目录（如 `/volume1/downloads`） |
+| 数据目录 | `./data:/data` — 账号 / 设置 / 任务持久化（tasks.json 等） |
+| 端口 | 默认 `49527`，改 compose 的 `ports` 与 `GEZI_PORT` |
+| 时区 | 默认 `Asia/Shanghai` |
+
+### 说明
+
+- 无头版与手机版**功能一致**：解析 / 多线程 / 断点续传 / 边下边播（Range 流）全支持；
+  差异仅在登录方式（导Cookie）与「粘贴」按钮（浏览器手动粘贴兜底）。
+- 局域网直接访问，**无鉴权**——只建议在受信内网使用，勿直接暴露公网。
+- 单架构镜像基于 `linux-x64` runtime；ARM NAS（如部分群晖）需在目标机上
+  `docker buildx build --platform linux/arm64` 交叉构建。
+
 ## 📄 许可证
 
 GNU Affero General Public License v3.0，详见 [LICENSE](LICENSE)。

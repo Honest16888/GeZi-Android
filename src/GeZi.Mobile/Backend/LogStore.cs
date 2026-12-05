@@ -15,7 +15,9 @@ public static class LogStore
         var line = $"{DateTime.Now:HH:mm:ss} [{level}] {msg}";
         _lines.Enqueue(line);
         while (_lines.Count > Max && _lines.TryDequeue(out _)) { }
+#if ANDROID
         Android.Util.Log.Info("GeZi", msg);
+#endif
         Console.WriteLine(line);
     }
 

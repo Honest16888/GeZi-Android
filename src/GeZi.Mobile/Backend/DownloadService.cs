@@ -380,6 +380,7 @@ public static class DownloadService
     {
         var dir = (SettingsStore.Load().OutDir ?? "").Trim();
         if (dir.Length > 0) return dir;
+#if ANDROID
         // 默认：公共下载目录/GeZi（无权限则退到应用外部私有目录）
         try
         {
@@ -396,6 +397,9 @@ public static class DownloadService
             Directory.CreateDirectory(fallback);
             return fallback;
         }
+#else
+        return Platform.DefaultOutDir;
+#endif
     }
 
     public static List<TaskSnapshot> Snapshot() =>
