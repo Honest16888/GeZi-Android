@@ -5,8 +5,14 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 COPY GeZi-downloader/ GeZi-downloader/
 COPY GeZiMobile/ GeZiMobile/
-RUN dotnet publish GeZiMobile/src/GeZi.Headless/GeZi.Headless.csproj \
-    -c Release -r linux-x64 --self-contained false -o /app/publish
+# 按构建机架构选 runtime(ARM64 NAS 上硬编码 linux-x64 会产出跑不起来的 x64 二进制)
+RUN case "$(uname -m)" in \
+      x86_64) R=linux-x64 ;; \
+      aarch64|arm64) R=linux-arm64 ;; \
+      *) R=linux-x64 ;; \
+    esac && \
+    dotnet publish GeZiMobile/src/GeZi.Headless/GeZi.Headless.csproj \
+    -c Release -r "$R" --self-contained false -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/runtime:8.0 AS runtime
 WORKDIR /app

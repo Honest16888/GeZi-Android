@@ -336,6 +336,45 @@ public static class ApiServer
     static readonly HttpClient _speedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 
     /// <summary>网盘测速:测首字节延时(TTFB)+ 实测吞吐。读首页正文最多 512KB / 6 秒。</summary>
+    /// <summary>网络自检:对五个网盘域名并行做 DNS → TCP443 → HTTPS 首页三段探测,定位 Connection refused 断在哪一层。</summary>
+    static string NetCheck()
+    {
+        string[] hosts = { "pan.quark.cn", "drive.uc.cn", "www.alipan.com", "pan.xunlei.com", "pan.baidu.com" };
+        var tasks = hosts.Select(h => Task.Run(() =>
+        {
+            string dns = ""; bool tcp = false; string http = ""; string error = "";
+            try
+            {
+                var addrs = Dns.GetHostAddresses(h);
+                dns = string.Join(",", addrs.Select(a => a.ToString()).Take(2));
+                using (var c = new TcpClient())
+                {
+                    var t = c.ConnectAsync(h, 443);
+                    tcp = t.Wait(5000) && c.Connected;
+                }
+                if (tcp)
+                {
+                    try
+                    {
+                        using var cts = new CancellationTokenSource(6000);
+                        using var req = new HttpRequestMessage(HttpMethod.Get, "https://" + h + "/");
+                        req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0");
+                        using var resp = _speedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).GetAwaiter().GetResult();
+                        http = ((int)resp.StatusCode).ToString();
+                    }
+                    catch (Exception ex2) { http = "fail: " + ex2.GetBaseException().Message; }
+                }
+            }
+            catch (Exception ex) { error = ex.GetBaseException().Message; }
+            return new { host = h, dns, tcp, http, error };
+        })).ToArray();
+        Task.WaitAll(tasks, 40000);
+        var done = tasks.Select(t => t.IsCompleted
+            ? (object)t.Result
+            : (object)new { host = "?", dns = "", tcp = false, http = "", error = "timeout" }).ToList();
+        return Ok(new { results = done });
+    }
+
     static string SpeedTest(string body)
     {
         int kind = 0;
@@ -383,7 +422,7 @@ public static class ApiServer
         }
         catch (Exception ex)
         {
-            return Ok(new { kind, ok = false, error = ex.GetBaseException().Message });
+            return Ok(new { kind, ok = false, error = url + " → " + ex.GetBaseException().Message });
         }
     }
 
@@ -413,6 +452,7 @@ public static class ApiServer
             if (p == "/api/log" && req.Method == "GET") return (200, Ok(new { lines = LogStore.Tail() }), "application/json");
             if (p == "/api/tlprobe" && req.Method == "GET") return (200, TlsProbe(), "application/json");
             if (p == "/api/speedtest" && req.Method == "POST") return (200, SpeedTest(req.Body), "application/json");
+            if (p == "/api/netcheck" && req.Method == "GET") return (200, NetCheck(), "application/json");
             if (p == "/api/agree" && req.Method == "POST") return (200, Agree(), "application/json");
             if (p == "/api/clip" && req.Method == "GET") return (200, ClipRead(), "application/json");
             if (p == "/api/priority" && req.Method == "POST") return (200, Priority(req.Body), "application/json");

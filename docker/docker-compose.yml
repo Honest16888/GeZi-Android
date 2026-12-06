@@ -21,4 +21,12 @@ services:
       - GEZI_DATA=/data
       - GEZI_OUT=/downloads
       - TZ=Asia/Shanghai
+      # 覆盖宿主/桌面版注入的代理,空值=直连(否则容器内 127.0.0.1 代理会 Connection refused);
+      # 若你的 NAS 必须走代理才能出网,在同目录 .env 写一行: GEZI_PROXY=http://IP:PORT
+      - HTTP_PROXY=${GEZI_PROXY:-}
+      - HTTPS_PROXY=${GEZI_PROXY:-}
+      - http_proxy=${GEZI_PROXY:-}
+      - https_proxy=${GEZI_PROXY:-}
+      - NO_PROXY=localhost,127.0.0.1
+      - no_proxy=localhost,127.0.0.1
     restart: unless-stopped
