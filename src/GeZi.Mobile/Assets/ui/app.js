@@ -292,7 +292,7 @@ async function loadAccounts() {
     const st = await api('/api/state');
     $('#acctCard').innerHTML = st.accounts.map(a =>
       '<div class="acct" data-k="' + a.kind + '">' +
-      '<span class="ico">' + ['🕊️', '🦅', '☁️', '⚡'][a.kind] + '</span>' +
+      '<span class="ico">' + ['🕊️', '🦅', '☁️', '⚡', '🐾'][a.kind] + '</span>' +
       '<div class="mid"><b>' + a.name + '</b>' +
       '<span class="' + (a.loggedIn ? 'on' : '') + '">' +
       (a.loggedIn ? ('已登录' + (a.account ? ' · ' + esc(a.account) : '')) : '未登录') + '</span>' +
@@ -407,6 +407,7 @@ async function loadSettings() {
     $('#setU').value = s.threadsUc || 64;
     $('#setA').value = s.threadsAliyun || 32;
     $('#setX').value = s.threadsXunlei || 16;
+    $('#setB').value = s.threadsBaidu || 16;
     $('#setStrict').checked = !!s.strictVerify;
   } catch (e) { }
 }
@@ -419,6 +420,7 @@ $('#btnSaveSet').onclick = async () => {
       threadsUc: +$('#setU').value || 64,
       threadsAliyun: +$('#setA').value || 32,
       threadsXunlei: +$('#setX').value || 16,
+      threadsBaidu: +$('#setB').value || 16,
       strictVerify: $('#setStrict').checked,
     });
     $('#setMsg').className = 'info ok';

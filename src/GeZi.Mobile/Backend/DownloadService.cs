@@ -175,12 +175,25 @@ public static class DownloadService
         catch (Exception ex) { LogStore.E("保存任务失败: " + ex.Message); }
     }
 
+    static PanClientProfile.Profile BaiduProfile() => new PanClientProfile.Profile
+    {
+        Kind = ExtraPan.Baidu,
+        ApiUserAgent = ExtraPan.Ua,
+        DownloadUserAgent = ExtraPan.Ua,
+        Referer = "https://pan.baidu.com/",
+        Origin = "https://pan.baidu.com",
+        Query = new Dictionary<string, string>(),
+        CommonHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+        ForbiddenHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+        UseOpenSsl = false,
+    };
+
     static List<DownloadJob> BuildJobs(PanShareRef share, List<PanFileEntry> files,
         Dictionary<string, DownloadLink> byFid, string relDir, string parentFid)
     {
         var settings = SettingsStore.Load();
         var kind = share.Kind;
-        var profile = PanClientProfile.For(kind);
+        var profile = kind == ExtraPan.Baidu ? BaiduProfile() : PanClientProfile.For(kind);
         var outDir = EffectiveOutDir();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var jobs = new List<DownloadJob>();
@@ -191,10 +204,11 @@ public static class DownloadService
             PanKind.Aliyun => "",
             PanKind.Xunlei => "",
             PanKind.Uc => AccountStore.Get(PanKind.Uc)?.UcCookie ?? "",
+            ExtraPan.Baidu => AccountStore.Get(ExtraPan.Baidu)?.BaiduCookie ?? "",
             _ => AccountStore.Get(PanKind.Quark)?.QuarkCookie ?? "",
         };
         var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        PanClientProfile.ApplyHeaders(kind, extra);
+        if (kind != ExtraPan.Baidu) PanClientProfile.ApplyHeaders(kind, extra);
         extra.Remove("Cookie");
 
         int cap = kind switch
@@ -202,6 +216,7 @@ public static class DownloadService
             PanKind.Uc => Math.Max(8, settings.ThreadsUc),
             PanKind.Aliyun => Math.Max(4, settings.ThreadsAliyun),
             PanKind.Xunlei => Math.Max(4, settings.ThreadsXunlei),
+            ExtraPan.Baidu => Math.Max(4, settings.ThreadsBaidu),
             _ => Math.Max(8, settings.ThreadsQuark),
         };
         long floor = kind switch
@@ -209,6 +224,7 @@ public static class DownloadService
             PanKind.Uc => 8L * 1024,
             PanKind.Aliyun => 8L * 1024,
             PanKind.Xunlei => 16L * 1024,
+            ExtraPan.Baidu => 16L * 1024,
             _ => 16L * 1024,
         };
         var alloc = ThreadAllocator.Allocate(
@@ -290,22 +306,24 @@ public static class DownloadService
     {
         var settings = SettingsStore.Load();
         var kind = (PanKind)r.Kind;
-        var profile = PanClientProfile.For(kind);
+        var profile = kind == ExtraPan.Baidu ? BaiduProfile() : PanClientProfile.For(kind);
         string cookie = kind switch
         {
             PanKind.Aliyun => "",
             PanKind.Xunlei => "",
             PanKind.Uc => AccountStore.Get(PanKind.Uc)?.UcCookie ?? "",
+            ExtraPan.Baidu => AccountStore.Get(ExtraPan.Baidu)?.BaiduCookie ?? "",
             _ => AccountStore.Get(PanKind.Quark)?.QuarkCookie ?? "",
         };
         var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        PanClientProfile.ApplyHeaders(kind, extra);
+        if (kind != ExtraPan.Baidu) PanClientProfile.ApplyHeaders(kind, extra);
         extra.Remove("Cookie");
         int cap = kind switch
         {
             PanKind.Uc => Math.Max(8, settings.ThreadsUc),
             PanKind.Aliyun => Math.Max(4, settings.ThreadsAliyun),
             PanKind.Xunlei => Math.Max(4, settings.ThreadsXunlei),
+            ExtraPan.Baidu => Math.Max(4, settings.ThreadsBaidu),
             _ => Math.Max(8, settings.ThreadsQuark),
         };
         long floor = kind switch
@@ -313,6 +331,7 @@ public static class DownloadService
             PanKind.Uc => 8L * 1024,
             PanKind.Aliyun => 8L * 1024,
             PanKind.Xunlei => 16L * 1024,
+            ExtraPan.Baidu => 16L * 1024,
             _ => 16L * 1024,
         };
         var captured = f;

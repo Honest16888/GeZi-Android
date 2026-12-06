@@ -346,6 +346,7 @@ public static class ApiServer
             (1, "https://drive.uc.cn/"),
             (2, "https://www.alipan.com/"),
             (3, "https://pan.xunlei.com/"),
+            (4, "https://pan.baidu.com/"),
         };
         string url = null;
         foreach (var t in targets) if (t.k == kind) url = t.url;
@@ -442,7 +443,7 @@ public static class ApiServer
 
     static object State()
     {
-        var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei };
+        var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu };
         return new
         {
             accounts = kinds.Select(k => new
@@ -458,7 +459,7 @@ public static class ApiServer
 #else
             platform = "headless",
 #endif
-            version = "1.2.2",
+            version = "1.3.0",
         };
     }
 
@@ -612,6 +613,7 @@ public static class ApiServer
     {
         if (kind == PanKind.Quark) rec.QuarkCookie = cookie;
         else if (kind == PanKind.Uc) rec.UcCookie = cookie;
+        else if (kind == ExtraPan.Baidu) rec.BaiduCookie = cookie;
         else rec.QuarkCookie = cookie;
     }
 

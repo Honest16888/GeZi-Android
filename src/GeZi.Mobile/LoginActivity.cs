@@ -26,6 +26,7 @@ public class LoginActivity : Activity
         PanKind.Uc => "https://drive.uc.cn/",
         PanKind.Aliyun => "https://www.alipan.com/drive",
         PanKind.Xunlei => "https://pan.xunlei.com/",
+        ExtraPan.Baidu => "https://pan.baidu.com/",
         _ => "https://pan.quark.cn/",
     };
 
@@ -298,6 +299,26 @@ public class LoginActivity : Activity
                     if (_kind == PanKind.Quark) rec.QuarkCookie = ck; else rec.UcCookie = ck;
                     rec.Name = "";
                     AccountStore.Save(_kind, rec);
+                    ValidateAndFinish("Cookie 已保存，校验中…");
+                    return;
+                }
+                case ExtraPan.Baidu:
+                {
+                    var ck = "";
+                    try { if (!string.IsNullOrEmpty(_web.Url) && _web.Url.StartsWith("http")) ck = CookieManager.Instance.GetCookie(_web.Url) ?? ""; } catch { }
+                    if (ck.IndexOf("BDUSS=", StringComparison.Ordinal) < 0)
+                    {
+                        try { ck = CookieManager.Instance.GetCookie("https://pan.baidu.com") ?? ck; } catch { }
+                    }
+                    if (ck.IndexOf("BDUSS=", StringComparison.Ordinal) < 0)
+                    {
+                        _hint.Text = "未读到 BDUSS，请确认已登录";
+                        return;
+                    }
+                    var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
+                    rec.BaiduCookie = ck;
+                    rec.Name = "";
+                    AccountStore.Save(ExtraPan.Baidu, rec);
                     ValidateAndFinish("Cookie 已保存，校验中…");
                     return;
                 }

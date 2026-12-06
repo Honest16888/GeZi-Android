@@ -12,6 +12,7 @@ public class AppSettings
     public int ThreadsUc { get; set; } = 64;
     public int ThreadsAliyun { get; set; } = 32;
     public int ThreadsXunlei { get; set; } = 16;
+    public int ThreadsBaidu { get; set; } = 16;
 }
 
 public static class SettingsStore

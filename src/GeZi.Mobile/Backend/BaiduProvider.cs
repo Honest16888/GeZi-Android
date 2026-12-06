@@ -1,0 +1,445 @@
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using GeZi.Core.Api;
+using GeZi.Core.Models;
+
+namespace GeZi.Mobile.Backend;
+
+/// <summary>百度网盘的扩展常量（原仓库 PanKind 枚举只读，用 (PanKind)4 表示百度）。</summary>
+public static class ExtraPan
+{
+    public const PanKind Baidu = (PanKind)4;
+    public const string Ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
+    public static readonly Regex BaiduShare = new Regex(@"(?:[\w-]+\.)*baidu\.com/s/1([A-Za-z0-9_-]{4,64})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    public static readonly Regex BaiduPwdQuery = new Regex(@"[?&](?:pwd|password|passcode|code)=([A-Za-z0-9]{1,16})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    public static readonly Regex BaiduPwdCn = new Regex(@"(?<![/A-Za-z0-9])(?:提取码|提取碼|密码|密碼|访问码|訪問碼|分享码|口令)\s*[=:：]?\s*([A-Za-z0-9]{1,16})", RegexOptions.Compiled);
+}
+
+/// <summary>
+/// 百度网盘 Provider：分享解析/列目录/免转存直链。
+/// 实测协议（2026-12）：
+///   1) POST /share/verify?surl={id} 表单 pwd=… → errno0 拿 randsk（即 Cookie BDCLND，分享凭证）；
+///   2) GET /share/list?shorturl={id}&amp;root=1 | &amp;dir={urlencoded path}&amp;dlink=1 → 目录/直链；
+///      子目录用 dir=全路径（parent_id/fid 参数无效）；shorturl 均为 /s/1 之后不含前导1；
+///   3) 下载直链需登录：share/list?dlink=1 返回每文件 dlink；缺失时回退
+///      /api/download?sign=&amp;timestamp=&amp;fid=&amp;uk=&amp;product=share；
+///   4) dlink 必须用 UA pan.baidu.com 请求才302到真实 CDN（本类内解析 Location 后交给引擎 Range 下载）；
+///   5) 无登录态时 list 可用（仅需 BDCLND），但取直链 errno -6；
+///   6) 串行请求，避免风控9019。
+/// </summary>
+public sealed class BaiduProvider : IPanProvider
+{
+    static readonly HttpClient _api = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    static readonly HttpClient _dl = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+    readonly SemaphoreSlim _gate = new(1, 1);
+
+    string _randsk = "";
+    int _lastErrno;
+
+    public string LastError { get; private set; } = "";
+    public string AccountName { get; private set; } = "";
+    public string AvatarUrl => "";
+
+    public PanKind Kind => ExtraPan.Baidu;
+    public string DisplayName => "百度网盘";
+    public bool IsLoggedIn => Cookie.IndexOf("BDUSS=", StringComparison.Ordinal) >= 0;
+
+    public PanCapabilities Capabilities => new PanCapabilities
+    {
+        TransferFree = true,
+        NeedsCaptcha = false,
+        NeedsSignature = false,
+        SupportsPasscode = true,
+        SupportsSubFolder = true,
+        RequiresLogin = true,
+        Note = "分享免转存直链需要登录 Cookie(BDUSS)；非会员限速；触发验证码时请浏览器过一次滑块",
+    };
+
+    /// <summary>当前账号 Cookie（每次现读，重登录即生效）。</summary>
+    static string Cookie => AccountStore.Get(ExtraPan.Baidu)?.BaiduCookie ?? "";
+
+    /// <summary>分享请求 Cookie = BDCLND(verify 发的分享凭证) + 账号 Cookie。</summary>
+    string ShareCookie() => string.IsNullOrEmpty(_randsk) ? Cookie : $"BDCLND={_randsk}; {Cookie}";
+
+    static HttpRequestMessage Req(HttpMethod m, string url, string cookie)
+    {
+        var req = new HttpRequestMessage(m, url);
+        req.Headers.TryAddWithoutValidation("User-Agent", ExtraPan.Ua);
+        req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+        if (!string.IsNullOrEmpty(cookie)) req.Headers.TryAddWithoutValidation("Cookie", cookie);
+        return req;
+    }
+
+    static int ReadErrno(string json)
+    {
+        try { using var d = JsonDocument.Parse(json); return d.RootElement.TryGetProperty("errno", out var e) && e.ValueKind == JsonValueKind.Number ? e.GetInt32() : -999; }
+        catch { return -999; }
+    }
+
+    static string ErrnoMsg(int errno) => errno switch
+    {
+        -12 or -9 => "提取码错误，请输入正确提取码",
+        -62 => "需要验证码，请在浏览器打开该链接完成验证",
+        -6 => "未登录或 Cookie 已失效",
+        105 or -7 or -11 or -2 or 2 => "分享链接无效或已失效",
+        9019 => "分享验证失效，请重试",
+        _ => $"百度返回 errno {errno}",
+    };
+
+    static string JStr(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v)) return "";
+        return v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.GetRawText();
+    }
+
+    static long JLong(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v)) return 0;
+        if (v.ValueKind == JsonValueKind.String) { long.TryParse(v.GetString(), out var x); return x; }
+        return v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+    }
+
+    static PanFileEntry MapEntry(JsonElement e)
+    {
+        var isDir = JStr(e, "isdir") == "1";
+        var path = JStr(e, "path");
+        return new PanFileEntry
+        {
+            Fid = isDir ? path : JStr(e, "fs_id"),
+            Name = JStr(e, "server_filename"),
+            Size = JLong(e, "size"),
+            IsDir = isDir,
+            Token = path,
+            Md5 = JStr(e, "md5"),
+        };
+    }
+
+    /// <summary>换分享凭证（BDCLND）。失败时写 LastError 并返回 false。</summary>
+    async Task<bool> VerifyAsync(PanShareRef s, CancellationToken cancel)
+    {
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["pwd"] = s.Passcode ?? "",
+            ["vcode"] = "",
+            ["vcode_str"] = "",
+            ["channel"] = "chunlei",
+            ["clienttype"] = "0",
+            ["web"] = "1",
+        });
+        using var req = new HttpRequestMessage(HttpMethod.Post,
+            $"https://pan.baidu.com/share/verify?surl={Uri.EscapeDataString(s.ShareId)}") { Content = form };
+        req.Headers.TryAddWithoutValidation("User-Agent", ExtraPan.Ua);
+        req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+        if (Cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", Cookie);
+        using var resp = await _api.SendAsync(req, cancel);
+        var body = await resp.Content.ReadAsStringAsync(cancel);
+        var errno = ReadErrno(body);
+        _lastErrno = errno;
+        if (errno == 0)
+        {
+            try
+            {
+                using var d = JsonDocument.Parse(body);
+                _randsk = d.RootElement.TryGetProperty("randsk", out var r) ? r.GetString() ?? "" : "";
+            }
+            catch { _randsk = ""; }
+            LastError = "";
+            return true;
+        }
+        LastError = ErrnoMsg(errno);
+        return false;
+    }
+
+    public async Task<ShareProbeResult> ProbeShareAsync(PanShareRef shareRef, CancellationToken cancel = default)
+    {
+        await _gate.WaitAsync(cancel);
+        try
+        {
+            if (await VerifyAsync(shareRef, cancel))
+                return new ShareProbeResult { Status = ShareProbeStatus.Alive, Reason = "" };
+            return _lastErrno switch
+            {
+                -12 or -9 => new ShareProbeResult { Status = ShareProbeStatus.Invalid, Reason = "提取码错误，请输入正确提取码" },
+                -62 => new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "需要验证码，请在浏览器打开该链接完成验证" },
+                105 or -7 or -11 or -2 or 2 => new ShareProbeResult { Status = ShareProbeStatus.Invalid, Reason = "分享链接无效或已失效" },
+                _ => new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = $"百度返回 errno {_lastErrno}" },
+            };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { return new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "网络没通：" + ex.Message }; }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<IReadOnlyList<PanFileEntry>> ListShareAsync(PanShareRef shareRef, string parentFid, CancellationToken cancel = default)
+    {
+        await _gate.WaitAsync(cancel);
+        try
+        {
+            var all = new List<PanFileEntry>();
+            long curTotal = -1;
+            int page = 1;
+            while (page <= 50)
+            {
+                int items = 0;
+                bool done = false;
+                for (int attempt = 0; attempt < 2 && !done; attempt++)
+                {
+                    if (!await VerifyAsync(shareRef, cancel)) throw new Exception(LastError);
+                    var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&channel=chunlei&clienttype=0&web=1";
+                    if (string.IsNullOrEmpty(parentFid) || parentFid == "0") url += "&root=1";
+                    else url += "&dir=" + Uri.EscapeDataString(parentFid);
+                    using var req = Req(HttpMethod.Get, url, ShareCookie());
+                    using var resp = await _api.SendAsync(req, cancel);
+                    var body = await resp.Content.ReadAsStringAsync(cancel);
+                    var errno = ReadErrno(body);
+                    if (errno == 0)
+                    {
+                        using var d = JsonDocument.Parse(body);
+                        var root = d.RootElement;
+                        if (curTotal < 0 && root.TryGetProperty("cur_total", out var ct))
+                            curTotal = ct.ValueKind == JsonValueKind.Number ? ct.GetInt64() : (long.TryParse(ct.GetString(), out var x) ? x : -1);
+                        if (root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var it in arr.EnumerateArray()) { all.Add(MapEntry(it)); items++; }
+                        }
+                        done = true;
+                    }
+                    else if (errno == -9 || errno == 9019) continue; // 凭证过期 → 重新 verify 再试
+                    else throw new Exception(ErrnoMsg(errno));
+                }
+                if (!done) throw new Exception("百度列表验证失败，请重试");
+                if (items == 0) break;
+                if (curTotal >= 0 && all.Count >= curTotal) break;
+                page++;
+            }
+            return all;
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<IReadOnlyList<DownloadLink>> GetShareDownloadLinksAsync(PanShareRef shareRef, IList<PanFileEntry> files, CancellationToken cancel = default)
+    {
+        await _gate.WaitAsync(cancel);
+        try
+        {
+            if (!IsLoggedIn) throw new Exception("百度网盘 未登录，请先到「账号」页登录");
+            if (!await VerifyAsync(shareRef, cancel)) throw new Exception(LastError);
+
+            // 按父目录分组（UI 单次选择均来自同一目录视图，通常只有一个父目录）
+            var parents = new HashSet<string>();
+            var wanted = new Dictionary<string, HashSet<string>>();
+            foreach (var f in files)
+            {
+                if (f.IsDir) continue;
+                var p = f.Token ?? "";
+                var i = p.LastIndexOf('/');
+                var parent = i <= 0 ? "" : p.Substring(0, i);
+                parents.Add(parent);
+                if (!wanted.TryGetValue(parent, out var set)) wanted[parent] = set = new HashSet<string>();
+                set.Add(f.Fid);
+            }
+
+            var dlinks = new Dictionary<string, string>();
+            string uk = "";
+            foreach (var parent in parents)
+            {
+                var need = wanted[parent];
+                int page = 1;
+                while (page <= 20 && need.Count > 0)
+                {
+                    JsonDocument doc = null;
+                    for (int attempt = 0; attempt < 2 && doc == null; attempt++)
+                    {
+                        if (!await VerifyAsync(shareRef, cancel)) throw new Exception(LastError);
+                        var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&dlink=1&channel=chunlei&clienttype=0&web=1";
+                        if (parent.Length == 0) url += "&root=1";
+                        else url += "&dir=" + Uri.EscapeDataString(parent);
+                        using var req = Req(HttpMethod.Get, url, ShareCookie());
+                        using var resp = await _api.SendAsync(req, cancel);
+                        var body = await resp.Content.ReadAsStringAsync(cancel);
+                        var errno = ReadErrno(body);
+                        if (errno == 0) doc = JsonDocument.Parse(body);
+                        else if (errno == -9 || errno == 9019) continue;
+                        else throw new Exception(ErrnoMsg(errno));
+                    }
+                    if (doc == null) throw new Exception("百度列表验证失败，请重试");
+                    int items = 0;
+                    using (doc)
+                    {
+                        var root = doc.RootElement;
+                        if (uk.Length == 0) uk = JStr(root, "uk");
+                        if (root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var it in arr.EnumerateArray())
+                            {
+                                items++;
+                                var fid = JStr(it, "fs_id");
+                                if (it.TryGetProperty("dlink", out var dl))
+                                {
+                                    var v = dl.ValueKind == JsonValueKind.String ? dl.GetString() ?? "" : "";
+                                    if (v.Length > 0 && need.Contains(fid)) { dlinks[fid] = v; need.Remove(fid); }
+                                }
+                            }
+                        }
+                    }
+                    if (items == 0) break;
+                    page++;
+                }
+            }
+
+            var result = new List<DownloadLink>();
+            foreach (var f in files)
+            {
+                if (f.IsDir) continue;
+                if (!dlinks.TryGetValue(f.Fid, out var dl) || dl.Length == 0)
+                    dl = await ApiDownloadAsync(f, uk, cancel); // 回退 api/download
+                var final = await ResolveAsync(dl, cancel);
+                result.Add(new DownloadLink { Fid = f.Fid, DownloadUrl = final, Name = f.Name, Size = f.Size, Md5 = f.Md5 });
+            }
+            return result;
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>回退：/api/download?product=share 直接换 dlink。</summary>
+    async Task<string> ApiDownloadAsync(PanFileEntry f, string uk, CancellationToken cancel)
+    {
+        var url = $"https://pan.baidu.com/api/download?sign=&timestamp=&fid={Uri.EscapeDataString(f.Fid)}&uk={Uri.EscapeDataString(uk)}&product=share&channel=chunlei&clienttype=0&web=1";
+        using var req = Req(HttpMethod.Get, url, ShareCookie());
+        using var resp = await _api.SendAsync(req, cancel);
+        var body = await resp.Content.ReadAsStringAsync(cancel);
+        var errno = ReadErrno(body);
+        if (errno != 0) throw new Exception(ErrnoMsg(errno));
+        using var d = JsonDocument.Parse(body);
+        var link = d.RootElement.TryGetProperty("dlink", out var e) ? e.GetString() ?? "" : "";
+        if (link.Length == 0) throw new Exception("百度未返回直链（可能超出非会员下载限制）");
+        return link;
+    }
+
+    /// <summary>dlink 必须用 UA pan.baidu.com 才会302到真实 CDN；这里直接取 Location。</summary>
+    async Task<string> ResolveAsync(string dlink, CancellationToken cancel)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, dlink);
+        req.Headers.TryAddWithoutValidation("User-Agent", "pan.baidu.com");
+        req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+        if (Cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", Cookie);
+        using var resp = await _dl.SendAsync(req, cancel);
+        var code = (int)resp.StatusCode;
+        if (code >= 300 && code < 400 && resp.Headers.Location != null)
+            return new Uri(new Uri("https://pan.baidu.com"), resp.Headers.Location).ToString();
+        var ctype = resp.Content.Headers.ContentType?.MediaType ?? "";
+        if (ctype.Contains("json"))
+        {
+            var body = await resp.Content.ReadAsStringAsync(cancel);
+            throw new Exception(ErrnoMsg(ReadErrno(body)));
+        }
+        if (code == 200 && (dlink.Contains("baidupcs.com") || dlink.Contains("pcs.baidu.com"))) return dlink;
+        throw new Exception($"获取直链失败 (HTTP {code})");
+    }
+
+    public async Task<(bool ok, string nick)> ValidateAsync(CancellationToken cancel = default)
+    {
+        LastError = "";
+        var cookie = Cookie;
+        if (cookie.IndexOf("BDUSS=", StringComparison.Ordinal) < 0) { LastError = "Cookie 缺少 BDUSS"; return (false, ""); }
+        try
+        {
+            using var req = Req(HttpMethod.Get,
+                "https://pan.baidu.com/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1", cookie);
+            using var resp = await _api.SendAsync(req, cancel);
+            var body = await resp.Content.ReadAsStringAsync(cancel);
+            var errno = ReadErrno(body);
+            if (errno == 0)
+            {
+                var nick = await TryNickAsync(cookie, cancel);
+                AccountName = nick;
+                return (true, nick);
+            }
+            LastError = errno == -6 ? "Cookie 无效或已过期" : $"百度返回 errno {errno}";
+            return (false, "");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { LastError = ex.Message; return (false, ""); }
+    }
+
+    /// <summary>昵称兜底：disk/main 页里取 username；失败返回兜底值。</summary>
+    async Task<string> TryNickAsync(string cookie, CancellationToken cancel)
+    {
+        try
+        {
+            using var req = Req(HttpMethod.Get, "https://pan.baidu.com/disk/main", cookie);
+            using var resp = await _api.SendAsync(req, cancel);
+            var html = await resp.Content.ReadAsStringAsync(cancel);
+            var idx = html.IndexOf("username", StringComparison.Ordinal);
+            while (idx >= 0)
+            {
+                var colon = html.IndexOf(':', idx + 8);
+                if (colon > 0 && colon - idx < 40)
+                {
+                    var q1 = colon + 1;
+                    while (q1 < html.Length && html[q1] == ' ') q1++;
+                    if (q1 < html.Length && html[q1] == '"')
+                    {
+                        var start = q1 + 1;
+                        var end = html.IndexOf('"', start);
+                        if (end > start && end - start <= 32) return html.Substring(start, end - start);
+                    }
+                }
+                idx = html.IndexOf("username", idx + 8, StringComparison.Ordinal);
+            }
+        }
+        catch { }
+        return "百度网盘用户";
+    }
+
+    public async Task<IReadOnlyList<QuarkFileEntry>> ListOwnDirAsync(string parentId, CancellationToken cancel = default)
+    {
+        var dir = string.IsNullOrEmpty(parentId) || parentId == "0" ? "%2F" : Uri.EscapeDataString(parentId);
+        var url = $"https://pan.baidu.com/api/list?dir={dir}&order=time&desc=1&start=0&limit=100&app_id=250528&channel=chunlei&clienttype=0&web=1";
+        using var req = Req(HttpMethod.Get, url, Cookie);
+        using var resp = await _api.SendAsync(req, cancel);
+        var body = await resp.Content.ReadAsStringAsync(cancel);
+        var errno = ReadErrno(body);
+        if (errno != 0) throw new Exception(ErrnoMsg(errno));
+        using var d = JsonDocument.Parse(body);
+        var list = new List<QuarkFileEntry>();
+        if (d.RootElement.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var it in arr.EnumerateArray())
+            {
+                list.Add(new QuarkFileEntry
+                {
+                    Fid = JStr(it, "fs_id"),
+                    Name = JStr(it, "server_filename"),
+                    Size = JLong(it, "size"),
+                    IsDir = JStr(it, "isdir") == "1",
+                    Token = JStr(it, "path"),
+                });
+            }
+        }
+        return list;
+    }
+
+    public async Task<PanSpaceInfo> GetSpaceAsync(CancellationToken cancel = default)
+    {
+        using var req = Req(HttpMethod.Get,
+            "https://pan.baidu.com/api/quota?app_id=250528&channel=chunlei&clienttype=0&web=1", Cookie);
+        using var resp = await _api.SendAsync(req, cancel);
+        var body = await resp.Content.ReadAsStringAsync(cancel);
+        if (ReadErrno(body) != 0) return new PanSpaceInfo();
+        using var d = JsonDocument.Parse(body);
+        return new PanSpaceInfo { Total = JLong(d.RootElement, "total"), Used = JLong(d.RootElement, "used") };
+    }
+
+    public Task<IReadOnlyList<DownloadLink>> GetOwnDownloadLinksAsync(IList<PanFileEntry> files, CancellationToken cancel = default)
+        => throw new NotSupportedException("百度网盘请通过分享链接下载");
+
+    public Task DeleteFilesAsync(IList<string> fileIds, CancellationToken cancel = default)
+        => throw new NotSupportedException("请到网页端删除文件");
+
+    public Task CleanupStoredAsync(IList<string> storedIds, CancellationToken cancel = default)
+        => Task.CompletedTask; // 免转存，无临时文件
+
+    public void Dispose() { }
+}

@@ -16,6 +16,7 @@ public class AccountRecord
     public string PanToken { get; set; } = "";
     public string CaptchaToken { get; set; } = "";
     public string DeviceId { get; set; } = "";
+    public string BaiduCookie { get; set; } = "";
     public string Name { get; set; } = "";
     public long UpdatedAt { get; set; }
 }
@@ -99,6 +100,7 @@ public static class AccountStore
             PanKind.Uc => !string.IsNullOrWhiteSpace(r.UcCookie),
             PanKind.Aliyun => !string.IsNullOrWhiteSpace(r.RefreshToken) || !string.IsNullOrWhiteSpace(r.AccessToken),
             PanKind.Xunlei => !string.IsNullOrWhiteSpace(r.PanToken),
+            ExtraPan.Baidu => !string.IsNullOrWhiteSpace(r.BaiduCookie),
             _ => false,
         };
     }

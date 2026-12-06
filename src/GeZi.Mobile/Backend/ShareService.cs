@@ -16,6 +16,12 @@ public static class ShareService
         lock (_lock)
         {
             if (_providers.TryGetValue(kind, out var p)) return p;
+            if (kind == ExtraPan.Baidu)
+            {
+                p = new BaiduProvider();
+                _providers[kind] = p;
+                return p;
+            }
             var cred = AccountStore.ToCredential(kind);
             p = PanProviderRegistry.Create(kind, cred);
             _providers[kind] = p;
@@ -38,7 +44,17 @@ public static class ShareService
     public static PanShareRef Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new Exception("链接为空");
-        var share = PanUrlParser.Parse(text.Trim());
+        var t = text.Trim();
+        var bm = ExtraPan.BaiduShare.Match(t);
+        if (bm.Success)
+        {
+            var pass = "";
+            var mq = ExtraPan.BaiduPwdQuery.Match(t);
+            if (mq.Success) pass = mq.Groups[1].Value;
+            else { var mc = ExtraPan.BaiduPwdCn.Match(t); if (mc.Success) pass = mc.Groups[1].Value; }
+            return new PanShareRef { Kind = ExtraPan.Baidu, ShareId = bm.Groups[1].Value, RawUrl = t, Passcode = pass };
+        }
+        var share = PanUrlParser.Parse(t);
         if (share == null) throw new Exception("无法识别的分享链接");
         return share;
     }
@@ -47,7 +63,7 @@ public static class ShareService
         PanShareRef share, CancellationToken ct)
     {
         var p = GetProvider(share.Kind);
-        if (!p.IsLoggedIn) throw new Exception(PanUrlParser.DisplayNameOf(share.Kind) + " 未登录，请先到「账号」页登录");
+        if (!p.IsLoggedIn) throw new Exception(DisplayName(share.Kind) + " 未登录，请先到「账号」页登录");
         var probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false);
         if (probe.Status != ShareProbeStatus.Alive)
             return (probe, new List<PanFileEntry>());
@@ -135,5 +151,5 @@ public static class ShareService
             || m.IndexOf("stoken", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    public static string DisplayName(PanKind kind) => PanUrlParser.DisplayNameOf(kind);
+    public static string DisplayName(PanKind kind) => kind == ExtraPan.Baidu ? "百度网盘" : PanUrlParser.DisplayNameOf(kind);
 }
