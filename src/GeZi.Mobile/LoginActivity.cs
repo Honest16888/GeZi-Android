@@ -310,9 +310,13 @@ public class LoginActivity : Activity
                     {
                         try { ck = CookieManager.Instance.GetCookie("https://pan.baidu.com") ?? ck; } catch { }
                     }
-                    if (ck.IndexOf("BDUSS=", StringComparison.Ordinal) < 0)
+                    var bi = ck.IndexOf("BDUSS=", StringComparison.Ordinal);
+                    var bv = bi >= 0 ? ck.Substring(bi + 6) : "";
+                    var bj = bv.IndexOf(';');
+                    if (bj >= 0) bv = bv.Substring(0, bj);
+                    if (bv.Trim().Length < 10)
                     {
-                        _hint.Text = "未读到 BDUSS，请确认已登录";
+                        _hint.Text = "未读到有效 BDUSS，请先在页面完成登录";
                         return;
                     }
                     var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
@@ -405,7 +409,11 @@ public class LoginActivity : Activity
             {
                 Toast.MakeText(this, msg, ToastLength.Long).Show();
                 if (msg.StartsWith("登录成功")) Finish();
-                else _hint.Text = msg;
+                else
+                {
+                    _hint.Text = msg;
+                    if (_kind == ExtraPan.Baidu) { try { _web.Reload(); } catch { } }
+                }
             });
         });
     }

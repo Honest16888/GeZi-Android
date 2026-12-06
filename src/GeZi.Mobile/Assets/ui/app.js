@@ -72,6 +72,9 @@ async function refreshState() {
     window.__state = st;
     var hd = document.getElementById('homeDir');
     if (hd) hd.textContent = st.outDir || '公共下载/GeZi';
+    var ac = document.getElementById('acctCard');
+    var ap = ac && ac.closest('.page');
+    if (ap && !ap.classList.contains('hidden')) loadAccounts(st);
   } catch (e) { }
 }
 window.__refreshState = refreshState;
@@ -234,6 +237,7 @@ function switchTab(p) {
   animPage($('#page-' + p));
   if (target) moveInd(target);
   if (p === 'tasks') loadTasks();
+  if (p === 'acct') loadAccounts();
 }
 
 /* ---------- 任务 ---------- */
@@ -287,9 +291,9 @@ function stateName(s) {
 $('#btnRefresh').onclick = loadTasks;
 
 /* ---------- 账号 ---------- */
-async function loadAccounts() {
+async function loadAccounts(st) {
   try {
-    const st = await api('/api/state');
+    st = st || await api('/api/state');
     $('#acctCard').innerHTML = st.accounts.map(a =>
       '<div class="acct" data-k="' + a.kind + '">' +
       '<span class="ico">' + ['🕊️', '🦅', '☁️', '⚡', '🐾'][a.kind] + '</span>' +

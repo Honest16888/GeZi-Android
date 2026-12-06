@@ -100,9 +100,21 @@ public static class AccountStore
             PanKind.Uc => !string.IsNullOrWhiteSpace(r.UcCookie),
             PanKind.Aliyun => !string.IsNullOrWhiteSpace(r.RefreshToken) || !string.IsNullOrWhiteSpace(r.AccessToken),
             PanKind.Xunlei => !string.IsNullOrWhiteSpace(r.PanToken),
-            ExtraPan.Baidu => !string.IsNullOrWhiteSpace(r.BaiduCookie),
+            ExtraPan.Baidu => HasBdu(r.BaiduCookie),
             _ => false,
         };
+    }
+
+    /// <summary>BDUSS 必须有真实值（≥10字符），空值或过期占位不算登录。</summary>
+    static bool HasBdu(string ck)
+    {
+        if (string.IsNullOrEmpty(ck)) return false;
+        var i = ck.IndexOf("BDUSS=", StringComparison.Ordinal);
+        if (i < 0) return false;
+        var v = ck.Substring(i + 6);
+        var j = v.IndexOf(';');
+        if (j >= 0) v = v.Substring(0, j);
+        return v.Trim().Length >= 10;
     }
 
     public static PanCredential ToCredential(PanKind kind)

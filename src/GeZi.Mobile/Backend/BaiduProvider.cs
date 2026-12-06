@@ -81,7 +81,7 @@ public sealed class BaiduProvider : IPanProvider
     {
         -12 or -9 => "提取码错误，请输入正确提取码",
         -62 => "需要验证码，请在浏览器打开该链接完成验证",
-        -6 => "未登录或 Cookie 已失效",
+        -6 => "未登录或 Cookie 已失效，请到「账号」页退出后重新登录",
         105 or -7 or -11 or -2 or 2 => "分享链接无效或已失效",
         9019 => "分享验证失效，请重试",
         _ => $"百度返回 errno {errno}",
@@ -356,7 +356,7 @@ public sealed class BaiduProvider : IPanProvider
                 AccountName = nick;
                 return (true, nick);
             }
-            LastError = errno == -6 ? "Cookie 无效或已过期" : $"百度返回 errno {errno}";
+            LastError = errno == -6 ? "Cookie 无效或已过期，请退出后重新登录" : $"百度返回 errno {errno}";
             return (false, "");
         }
         catch (OperationCanceledException) { throw; }

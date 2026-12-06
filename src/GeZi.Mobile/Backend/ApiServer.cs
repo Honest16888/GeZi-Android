@@ -499,7 +499,7 @@ public static class ApiServer
 #else
             platform = "headless",
 #endif
-            version = "1.3.0",
+            version = "1.3.1",
         };
     }
 
@@ -661,6 +661,16 @@ public static class ApiServer
     {
         var rq = JsonSerializer.Deserialize<AcctReq>(body);
         if (rq != null) AccountStore.Remove((PanKind)rq.kind);
+#if ANDROID
+        // 退出登录同时清掉内建 WebView 的 Cookie，否则下次点「登录」网页仍处于已登录状态
+        try
+        {
+            var cm = Android.Webkit.CookieManager.Instance;
+            cm.RemoveAllCookies(null);
+            cm.Flush();
+        }
+        catch { }
+#endif
         return Ok(new { ok = true });
     }
 

@@ -23,7 +23,7 @@ print('ver',d.get('version'),'platform',d.get('platform'),'accounts',[(a['kind']
 "
 
 echo "== import fake cookie kind=4"
-curl -s --max-time 30 -X POST "$B/api/account" -H "$J" -d '{"kind":4,"cookie":"BDUSS=fake123; STOKEN=x"}'; echo
+curl -s --max-time 30 -X POST "$B/api/account" -H "$J" -d '{"kind":4,"cookie":"BDUSS=fake1234567890abc; STOKEN=x"}'; echo
 curl -s --max-time 8 "$B/api/state" > /tmp/bd_state.json
 python -c "
 import json
