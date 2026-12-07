@@ -449,6 +449,18 @@ async function loadLog() {
     $('#logview').textContent = (r.lines || []).join('\n') || '（空）';
   } catch (e) { }
 }
+document.getElementById('btnCopyLog').onclick = async () => {
+  const t = $('#logview').textContent || '';
+  try {
+    await navigator.clipboard.writeText(t);
+    toast('日志已复制');
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('日志已复制'); } catch (x) { toast('复制失败'); }
+    ta.remove();
+  }
+};
 
 /* ---------- 首次启动：须知弹窗 ---------- */
 function checkFirstLaunch() {

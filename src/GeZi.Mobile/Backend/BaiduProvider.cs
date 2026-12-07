@@ -448,21 +448,63 @@ public sealed class BaiduProvider : IPanProvider
         return v == "null" ? "" : v;
     }
 
+    const string ScrapeJs = @"(function(){
+  var o={}, g=[window.locals, window.yunData, window.__locals];
+  for (var i=0;i<g.length;i++){
+    var x=g[i]; if(!x) continue;
+    if(!o.sign && x.sign) o.sign=x.sign;
+    if(!o.ts && (x.timestamp||x.ts)) o.ts=x.timestamp||x.ts;
+    if(!o.tok && x.bdstoken) o.tok=x.bdstoken;
+    if(!o.uk && x.uk && x.uk!=='0') o.uk=String(x.uk);
+    if(!o.sid && x.shareid) o.sid=String(x.shareid);
+  }
+  return JSON.stringify(o);
+})()";
+
     async Task<PageMeta> GetPageMetaAsync(PanShareRef s, CancellationToken cancel)
     {
         if (_metaCache.TryGetValue(s.ShareId, out var hit) && (hit.Sign.Length > 0 || hit.Bdstoken.Length > 0)) return hit;
         var meta = new PageMeta();
+#if ANDROID
+        // 运行时抓取：隐藏 WebView 打开分享页，页面 JS 跑完后从 locals/yunData 取 sign/timestamp/bdstoken
+        try
+        {
+            if (PanWv.Ready)
+            {
+                var page = "https://pan.baidu.com/s/1" + s.ShareId + (string.IsNullOrEmpty(s.Passcode) ? "" : "?pwd=" + Uri.EscapeDataString(s.Passcode));
+                if (await PanWv.LoadAndWaitAsync(page, "https://pan.baidu.com/s/1", 12000))
+                {
+                    var j = await PanWv.EvalAsync(ScrapeJs, 6000);
+                    if (!string.IsNullOrEmpty(j) && j != "null")
+                    {
+                        using var d = JsonDocument.Parse(j);
+                        var root = d.RootElement;
+                        Func<string, string> g = k => root.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                        var sg = g("sign"); if (sg.Length > 0) meta.Sign = sg;
+                        var tsv = g("ts"); if (tsv.Length > 0) meta.Timestamp = tsv;
+                        var tk = g("tok"); if (tk.Length > 0) meta.Bdstoken = tk;
+                        var ukv = g("uk"); if (ukv.Length > 0 && ukv != "0") meta.Uk = ukv;
+                        var sidv = g("sid"); if (sidv.Length > 0) meta.ShareId = sidv;
+                        LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { LogStore.E("[百度取链] 运行时抓取失败: " + ex.Message); }
+#endif
         try
         {
             var url = "https://pan.baidu.com/s/1" + s.ShareId + (string.IsNullOrEmpty(s.Passcode) ? "" : "?pwd=" + Uri.EscapeDataString(s.Passcode));
             using var req = Req(HttpMethod.Get, url, ShareCookie());
             using var resp = await _api.SendAsync(req, cancel);
             var html = await resp.Content.ReadAsStringAsync(cancel);
-            meta.Sign = Grab(html, "sign", 120);
-            meta.Timestamp = Grab(html, "timestamp", 14);
-            meta.Bdstoken = Grab(html, "bdstoken", 80);
-            meta.Uk = Grab(html, "share_uk", 20);
-            meta.ShareId = Grab(html, "shareid", 20);
+            if (meta.Sign.Length == 0) meta.Sign = Grab(html, "sign", 120);
+            if (meta.Timestamp.Length == 0) meta.Timestamp = Grab(html, "timestamp", 14);
+            if (meta.Bdstoken.Length == 0) meta.Bdstoken = Grab(html, "bdstoken", 80);
+            if (meta.Uk.Length == 0) meta.Uk = Grab(html, "share_uk", 20);
+            if (meta.ShareId.Length == 0) meta.ShareId = Grab(html, "shareid", 20);
+            if (meta.Sign.Length == 0 && meta.Bdstoken.Length == 0)
+                LogStore.I("[百度取链] 页面片段: " + html.Substring(0, Math.Min(400, html.Length)));
         }
         catch { }
         _metaCache[s.ShareId] = meta;

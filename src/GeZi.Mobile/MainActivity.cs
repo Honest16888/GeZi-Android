@@ -49,6 +49,7 @@ public class MainActivity : Activity
         SetContentView(root);
 
         _web.LoadUrl("http://127.0.0.1:" + ApiServer.Port + "/");
+        try { PanWv.Init(this); } catch (Exception ex) { LogStore.E("隐藏 WebView 初始化失败: " + ex.Message); }
         LogStore.I("MainActivity 已启动");
     }
 
