@@ -321,6 +321,7 @@ public class LoginActivity : Activity
                     }
                     var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
                     rec.BaiduCookie = ck;
+                    try { rec.BaiduUa = _web.Settings.UserAgentString ?? ""; } catch { }
                     rec.Name = "";
                     AccountStore.Save(ExtraPan.Baidu, rec);
                     ValidateAndFinish("Cookie 已保存，校验中…");

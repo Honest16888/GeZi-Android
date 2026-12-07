@@ -62,10 +62,49 @@ public sealed class BaiduProvider : IPanProvider
     /// <summary>分享请求 Cookie = BDCLND(verify 发的分享凭证) + 账号 Cookie。</summary>
     string ShareCookie() => string.IsNullOrEmpty(_randsk) ? Cookie : $"BDCLND={_randsk}; {Cookie}";
 
+    /// <summary>API UA：优先登录时捕获的 WebView UA（百度会话可能绑定 UA），其次安卓默认 WebView UA，兜底内置 UA。</summary>
+    static string ApiUa()
+    {
+        var saved = AccountStore.Get(ExtraPan.Baidu)?.BaiduUa ?? "";
+        if (saved.Length > 0) return saved;
+#if ANDROID
+        try
+        {
+            var def = Android.Webkit.WebSettings.GetDefaultUserAgent(Android.App.Application.Context);
+            if (!string.IsNullOrEmpty(def)) return def + " GeZiMobile/1.0"; // 与登录页 ws.UserAgentString 变换一致
+        }
+        catch { }
+#endif
+        return ExtraPan.Ua;
+    }
+
+    static int BduLen(string ck)
+    {
+        var i = ck.IndexOf("BDUSS=", StringComparison.Ordinal);
+        if (i < 0) return 0;
+        var v = ck.Substring(i + 6);
+        var j = v.IndexOf(';');
+        if (j >= 0) v = v.Substring(0, j);
+        return v.Trim().Length;
+    }
+
+    /// <summary>只列 Cookie 名字（不含值），用于诊断「有效页面会话但接口报未登录」。</summary>
+    static string CookieNames(string ck)
+    {
+        var names = new List<string>();
+        foreach (var p in ck.Split(';'))
+        {
+            var eq = p.IndexOf('=');
+            if (eq > 0) names.Add(p.Substring(0, eq).Trim());
+        }
+        var head = names.Count > 10 ? string.Join(",", names.Take(10)) + "…" : string.Join(",", names);
+        return head + "（" + names.Count + "项）";
+    }
+
     static HttpRequestMessage Req(HttpMethod m, string url, string cookie)
     {
         var req = new HttpRequestMessage(m, url);
-        req.Headers.TryAddWithoutValidation("User-Agent", ExtraPan.Ua);
+        req.Headers.TryAddWithoutValidation("User-Agent", ApiUa());
         req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
         if (!string.IsNullOrEmpty(cookie)) req.Headers.TryAddWithoutValidation("Cookie", cookie);
         return req;
@@ -129,7 +168,7 @@ public sealed class BaiduProvider : IPanProvider
         });
         using var req = new HttpRequestMessage(HttpMethod.Post,
             $"https://pan.baidu.com/share/verify?surl={Uri.EscapeDataString(s.ShareId)}") { Content = form };
-        req.Headers.TryAddWithoutValidation("User-Agent", ExtraPan.Ua);
+        req.Headers.TryAddWithoutValidation("User-Agent", ApiUa());
         req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
         if (Cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", Cookie);
         using var resp = await _api.SendAsync(req, cancel);
@@ -402,13 +441,21 @@ public sealed class BaiduProvider : IPanProvider
             using var resp = await _api.SendAsync(req, cancel);
             var body = await resp.Content.ReadAsStringAsync(cancel);
             var errno = ReadErrno(body);
+            if (errno == -6) // api/list 说未登录时，换 quota 端点复核一次
+            {
+                using var req2 = Req(HttpMethod.Get, "https://pan.baidu.com/api/quota?app_id=250528&channel=chunlei&clienttype=0&web=1", cookie);
+                using var resp2 = await _api.SendAsync(req2, cancel);
+                errno = ReadErrno(await resp2.Content.ReadAsStringAsync(cancel));
+            }
             if (errno == 0)
             {
                 var nick = await TryNickAsync(cookie, cancel);
                 AccountName = nick;
                 return (true, nick);
             }
-            LastError = errno == -6 ? "Cookie 无效或已过期，请退出后重新登录" : $"百度返回 errno {errno}";
+            LastError = errno == -6
+                ? "Cookie 无效或已过期（BDUSS " + BduLen(cookie) + "字；" + CookieNames(cookie) + "），请退出后重新登录"
+                : $"百度返回 errno {errno}";
             return (false, "");
         }
         catch (OperationCanceledException) { throw; }
