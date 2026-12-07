@@ -188,6 +188,12 @@ public class LoginActivity : Activity
     void OnPageLanded(string url)
     {
         LogStore.I("PAGE: " + url);
+        if (_baiduProbePending && url != null && url.StartsWith("https://pan.baidu.com/disk/"))
+        {
+            _baiduProbePending = false;
+            RunBaiduProbe();
+            return;
+        }
         if (url != null && (url.Contains("/list") || url.Contains("#/list")))
         {
             // 已登录状态直接进了文件列表页：没有登录框，别再空转重试
@@ -276,6 +282,66 @@ public class LoginActivity : Activity
         public void Run() => _a();
     }
 
+    bool _baiduProbePending;
+
+    /// <summary>在 disk/main 页面上下文里 fetch api/list（带运行时 bdstoken），成功/失败都保存 Cookie。</summary>
+    void RunBaiduProbe()
+    {
+        var ck = "";
+        try { if (!string.IsNullOrEmpty(_web.Url) && _web.Url.StartsWith("http")) ck = CookieManager.Instance.GetCookie(_web.Url) ?? ""; } catch { }
+        if (ck.IndexOf("BDUSS=", StringComparison.Ordinal) < 0)
+        {
+            try { ck = CookieManager.Instance.GetCookie("https://pan.baidu.com") ?? ck; } catch { }
+        }
+        var bi = ck.IndexOf("BDUSS=", StringComparison.Ordinal);
+        var bv = bi >= 0 ? ck.Substring(bi + 6) : "";
+        var bj = bv.IndexOf(';');
+        if (bj >= 0) bv = bv.Substring(0, bj);
+        if (bv.Trim().Length < 10)
+        {
+            _hint.Text = "未读到有效 BDUSS，请先在页面完成登录";
+            return;
+        }
+        var ua = "";
+        try { ua = _web.Settings.UserAgentString ?? ""; } catch { }
+        _hint.Text = "页面内校验中…";
+        _web.EvaluateJavascript(BaiduProbeJs, new JsResult(raw =>
+        {
+            try
+            {
+                var token = "";
+                var errno = -999;
+                var s = raw ?? "";
+                if (s.StartsWith("\""))
+                {
+                    try { s = System.Text.Json.JsonSerializer.Deserialize<string>(s) ?? ""; }
+                    catch { s = s.Trim('"'); }
+                }
+                var bar = s.IndexOf('|');
+                if (bar > 0) { token = s.Substring(0, bar); s = s.Substring(bar + 1); }
+                var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
+                if (em.Success) errno = int.Parse(em.Groups[1].Value);
+                LogStore.I("百度页面内校验 errno=" + errno + " tok=" + token.Length);
+                var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
+                rec.BaiduCookie = ck;
+                rec.BaiduUa = ua;
+                if (token.Length > 0) rec.BaiduToken = token;
+                rec.Name = "";
+                AccountStore.Save(ExtraPan.Baidu, rec);
+                if (errno == 0)
+                {
+                    Toast.MakeText(this, "登录成功", ToastLength.Long).Show();
+                }
+                else
+                {
+                    Toast.MakeText(this, "页面内校验 errno " + errno + "，已保存 Cookie，可直接返回试下载", ToastLength.Long).Show();
+                }
+                Finish();
+            }
+            catch (Exception ex) { _hint.Text = "校验异常：" + ex.Message; }
+        }));
+    }
+
     void FinishLogin()
     {
         try
@@ -304,58 +370,16 @@ public class LoginActivity : Activity
                 }
                 case ExtraPan.Baidu:
                 {
-                    var ck = "";
-                    try { if (!string.IsNullOrEmpty(_web.Url) && _web.Url.StartsWith("http")) ck = CookieManager.Instance.GetCookie(_web.Url) ?? ""; } catch { }
-                    if (ck.IndexOf("BDUSS=", StringComparison.Ordinal) < 0)
+                    // 先进 disk/main（页面运行时才有 locals/bdstoken），加载完成后再做页面内校验
+                    var cur = _web.Url ?? "";
+                    if (!cur.StartsWith("https://pan.baidu.com/disk/"))
                     {
-                        try { ck = CookieManager.Instance.GetCookie("https://pan.baidu.com") ?? ck; } catch { }
-                    }
-                    var bi = ck.IndexOf("BDUSS=", StringComparison.Ordinal);
-                    var bv = bi >= 0 ? ck.Substring(bi + 6) : "";
-                    var bj = bv.IndexOf(';');
-                    if (bj >= 0) bv = bv.Substring(0, bj);
-                    if (bv.Trim().Length < 10)
-                    {
-                        _hint.Text = "未读到有效 BDUSS，请先在页面完成登录";
+                        _baiduProbePending = true;
+                        _hint.Text = "正在进入网盘首页…";
+                        _web.LoadUrl("https://pan.baidu.com/disk/main");
                         return;
                     }
-                    _hint.Text = "页面内校验中…";
-                    var ua = "";
-                    try { ua = _web.Settings.UserAgentString ?? ""; } catch { }
-                    _web.EvaluateJavascript(BaiduProbeJs, new JsResult(raw =>
-                    {
-                        try
-                        {
-                            var token = "";
-                            var errno = -999;
-                            var s = raw ?? "";
-                            if (s.StartsWith("\""))
-                            {
-                                try { s = System.Text.Json.JsonSerializer.Deserialize<string>(s) ?? ""; }
-                                catch { s = s.Trim('"'); }
-                            }
-                            var bar = s.IndexOf('|');
-                            if (bar > 0) { token = s.Substring(0, bar); s = s.Substring(bar + 1); }
-                            var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
-                            if (em.Success) errno = int.Parse(em.Groups[1].Value);
-                            var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
-                            rec.BaiduCookie = ck;
-                            rec.BaiduUa = ua;
-                            if (token.Length > 0) rec.BaiduToken = token;
-                            rec.Name = "";
-                            AccountStore.Save(ExtraPan.Baidu, rec);
-                            if (errno == 0)
-                            {
-                                Toast.MakeText(this, "登录成功", ToastLength.Long).Show();
-                            }
-                            else
-                            {
-                                Toast.MakeText(this, "页面内校验 errno " + errno + "，已保存 Cookie，可直接返回试下载", ToastLength.Long).Show();
-                            }
-                            Finish();
-                        }
-                        catch (Exception ex) { _hint.Text = "校验异常：" + ex.Message; }
-                    }));
+                    RunBaiduProbe();
                     return;
                 }
                 case PanKind.Aliyun:

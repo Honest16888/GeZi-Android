@@ -499,7 +499,7 @@ public static class ApiServer
 #else
             platform = "headless",
 #endif
-            version = "1.3.6",
+            version = "1.3.7",
         };
     }
 

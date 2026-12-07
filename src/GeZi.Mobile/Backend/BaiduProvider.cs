@@ -354,7 +354,8 @@ public sealed class BaiduProvider : IPanProvider
                             var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&dlink=1&channel=chunlei&clienttype=0&web=1";
                             if (dir.Length == 0) url += "&root=1";
                             else url += "&dir=" + Uri.EscapeDataString(dir);
-                            if (meta.Bdstoken.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken);
+                            var btt = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
+                        if (btt.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(btt);
                             using var req = Req(HttpMethod.Get, url, ShareCookie());
                             using var resp = await _api.SendAsync(req, cancel);
                             var body = await resp.Content.ReadAsStringAsync(cancel);
