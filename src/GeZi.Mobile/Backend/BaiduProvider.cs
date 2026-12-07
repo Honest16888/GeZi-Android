@@ -225,6 +225,7 @@ public sealed class BaiduProvider : IPanProvider
         {
             if (!IsLoggedIn) throw new Exception("百度网盘 未登录，请先到「账号」页登录");
             if (!await VerifyAsync(shareRef, cancel)) throw new Exception(LastError);
+            var meta = await GetPageMetaAsync(shareRef, cancel);
 
             // 按父目录分组（UI 单次选择均来自同一目录视图，通常只有一个父目录）
             var parents = new HashSet<string>();
@@ -251,19 +252,20 @@ public sealed class BaiduProvider : IPanProvider
                     JsonDocument doc = null;
                     for (int attempt = 0; attempt < 2 && doc == null; attempt++)
                     {
-                        if (!await VerifyAsync(shareRef, cancel)) throw new Exception(LastError);
+                        if (!await VerifyAsync(shareRef, cancel)) throw new Exception("准备下载(verify)：" + LastError);
                         var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&dlink=1&channel=chunlei&clienttype=0&web=1";
                         if (parent.Length == 0) url += "&root=1";
                         else url += "&dir=" + Uri.EscapeDataString(parent);
+                        if (meta.Bdstoken.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken);
                         using var req = Req(HttpMethod.Get, url, ShareCookie());
                         using var resp = await _api.SendAsync(req, cancel);
                         var body = await resp.Content.ReadAsStringAsync(cancel);
                         var errno = ReadErrno(body);
                         if (errno == 0) doc = JsonDocument.Parse(body);
                         else if (errno == -9 || errno == 9019) continue;
-                        else throw new Exception(ErrnoMsg(errno));
+                        else { LogStore.E("百度列直链放弃 errno " + errno + "，转 api/download 回退"); break; }
                     }
-                    if (doc == null) throw new Exception("百度列表验证失败，请重试");
+                    if (doc == null) break;
                     int items = 0;
                     using (doc)
                     {
@@ -288,12 +290,13 @@ public sealed class BaiduProvider : IPanProvider
                 }
             }
 
+            if (uk.Length == 0 || uk == "0") uk = meta.Uk;
             var result = new List<DownloadLink>();
             foreach (var f in files)
             {
                 if (f.IsDir) continue;
                 if (!dlinks.TryGetValue(f.Fid, out var dl) || dl.Length == 0)
-                    dl = await ApiDownloadAsync(f, uk, cancel); // 回退 api/download
+                    dl = await ApiDownloadAsync(f, uk, meta, cancel); // 回退 api/download（带分享页 sign/timestamp）
                 var final = await ResolveAsync(dl, cancel);
                 result.Add(new DownloadLink { Fid = f.Fid, DownloadUrl = final, Name = f.Name, Size = f.Size, Md5 = f.Md5 });
             }
@@ -302,15 +305,63 @@ public sealed class BaiduProvider : IPanProvider
         finally { _gate.Release(); }
     }
 
-    /// <summary>回退：/api/download?product=share 直接换 dlink。</summary>
-    async Task<string> ApiDownloadAsync(PanFileEntry f, string uk, CancellationToken cancel)
+    /// <summary>分享页 locals 里的取链参数（登录后 sign/timestamp/bdstoken 才有真实值）。</summary>
+    sealed class PageMeta
     {
-        var url = $"https://pan.baidu.com/api/download?sign=&timestamp=&fid={Uri.EscapeDataString(f.Fid)}&uk={Uri.EscapeDataString(uk)}&product=share&channel=chunlei&clienttype=0&web=1";
+        public string Sign = "";
+        public string Timestamp = "";
+        public string Bdstoken = "";
+        public string Uk = "";
+    }
+
+    readonly Dictionary<string, PageMeta> _metaCache = new();
+
+    /// <summary>从 HTML 抓 "key":"value" 或 "key":value，取不到返回空串。</summary>
+    static string Grab(string html, string key, int maxLen)
+    {
+        var k = "\"" + key + "\"";
+        var i = html.IndexOf(k, StringComparison.Ordinal);
+        if (i < 0) return "";
+        var j = html.IndexOf(':', i + k.Length);
+        if (j < 0) return "";
+        j++;
+        while (j < html.Length && (html[j] == ' ' || html[j] == '"')) j++;
+        var e = j;
+        while (e < html.Length && e - j < maxLen && html[e] != '"' && html[e] != ',' && html[e] != '}') e++;
+        var v = html.Substring(j, e - j).Trim();
+        return v == "null" ? "" : v;
+    }
+
+    async Task<PageMeta> GetPageMetaAsync(PanShareRef s, CancellationToken cancel)
+    {
+        if (_metaCache.TryGetValue(s.ShareId, out var hit) && (hit.Sign.Length > 0 || hit.Bdstoken.Length > 0)) return hit;
+        var meta = new PageMeta();
+        try
+        {
+            var url = "https://pan.baidu.com/s/1" + s.ShareId + (string.IsNullOrEmpty(s.Passcode) ? "" : "?pwd=" + Uri.EscapeDataString(s.Passcode));
+            using var req = Req(HttpMethod.Get, url, ShareCookie());
+            using var resp = await _api.SendAsync(req, cancel);
+            var html = await resp.Content.ReadAsStringAsync(cancel);
+            meta.Sign = Grab(html, "sign", 120);
+            meta.Timestamp = Grab(html, "timestamp", 14);
+            meta.Bdstoken = Grab(html, "bdstoken", 80);
+            meta.Uk = Grab(html, "share_uk", 20);
+        }
+        catch { }
+        _metaCache[s.ShareId] = meta;
+        return meta;
+    }
+
+    /// <summary>回退：/api/download 带分享页 sign/timestamp/bdstoken 换 dlink。</summary>
+    async Task<string> ApiDownloadAsync(PanFileEntry f, string uk, PageMeta meta, CancellationToken cancel)
+    {
+        var url = $"https://pan.baidu.com/api/download?sign={Uri.EscapeDataString(meta.Sign)}&timestamp={Uri.EscapeDataString(meta.Timestamp)}&fid={Uri.EscapeDataString(f.Fid)}&uk={Uri.EscapeDataString(uk)}&product=share&channel=chunlei&clienttype=0&web=1";
+        if (meta.Bdstoken.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken);
         using var req = Req(HttpMethod.Get, url, ShareCookie());
         using var resp = await _api.SendAsync(req, cancel);
         var body = await resp.Content.ReadAsStringAsync(cancel);
         var errno = ReadErrno(body);
-        if (errno != 0) throw new Exception(ErrnoMsg(errno));
+        if (errno != 0) throw new Exception($"取直链(api/download) errno {errno}：" + ErrnoMsg(errno));
         using var d = JsonDocument.Parse(body);
         var link = d.RootElement.TryGetProperty("dlink", out var e) ? e.GetString() ?? "" : "";
         if (link.Length == 0) throw new Exception("百度未返回直链（可能超出非会员下载限制）");
@@ -332,7 +383,8 @@ public sealed class BaiduProvider : IPanProvider
         if (ctype.Contains("json"))
         {
             var body = await resp.Content.ReadAsStringAsync(cancel);
-            throw new Exception(ErrnoMsg(ReadErrno(body)));
+            var er = ReadErrno(body);
+            throw new Exception($"解析直链(CDN) errno {er}：" + ErrnoMsg(er));
         }
         if (code == 200 && (dlink.Contains("baidupcs.com") || dlink.Contains("pcs.baidu.com"))) return dlink;
         throw new Exception($"获取直链失败 (HTTP {code})");

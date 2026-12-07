@@ -2,7 +2,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const KINDS = ['夸克网盘', 'UC网盘', '阿里云盘', '迅雷云盘'];
+const KINDS = ['夸克网盘', 'UC网盘', '阿里云盘', '迅雷云盘', '百度网盘'];
 
 let share = null;          // {kind,shareId,passcode,rawUrl,startFid}
 let entries = [];          // 当前目录
