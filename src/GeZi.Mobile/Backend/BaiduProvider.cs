@@ -78,6 +78,22 @@ public sealed class BaiduProvider : IPanProvider
         return ExtraPan.Ua;
     }
 
+    /// <summary>会话页复核：disk/main 不被重定向到 passport 即会话有效；返回昵称（拿不到用兜底值）。</summary>
+    async Task<string> SessionOkAsync(string cookie, CancellationToken cancel)
+    {
+        try
+        {
+            using var req = Req(HttpMethod.Get, "https://pan.baidu.com/disk/main", cookie);
+            using var resp = await _api.SendAsync(req, cancel);
+            var final = resp.RequestMessage?.RequestUri?.Host ?? "";
+            if (final.Contains("passport") || final.Contains("login")) return "";
+            var html = await resp.Content.ReadAsStringAsync(cancel);
+            var u = Grab(html, "username", 32);
+            return u.Length > 0 && u != "null" ? u : "百度网盘用户";
+        }
+        catch { return ""; }
+    }
+
     static string SavedTok() => AccountStore.Get(ExtraPan.Baidu)?.BaiduToken ?? "";
 
     static void SaveTok(string t)
@@ -318,47 +334,56 @@ public sealed class BaiduProvider : IPanProvider
             foreach (var parent in parents)
             {
                 var need = wanted[parent];
-                int page = 1;
-                while (page <= 20 && need.Count > 0)
+                // 先 root=1（子夹分享的基目录等于根，dir=基目录 会 errno2），找不到再试 dir=父目录
+                var variants = new List<string> { "" };
+                if (parent.Length > 0) variants.Add(parent);
+                foreach (var dir in variants)
                 {
-                    JsonDocument doc = null;
-                    for (int attempt = 0; attempt < 2 && doc == null; attempt++)
+                    int page = 1;
+                    while (page <= 20 && need.Count > 0)
                     {
-                        if (!await VerifyAsync(shareRef, cancel)) throw new Exception("准备下载(verify)：" + LastError);
-                        var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&dlink=1&channel=chunlei&clienttype=0&web=1";
-                        if (parent.Length == 0) url += "&root=1";
-                        else url += "&dir=" + Uri.EscapeDataString(parent);
-                        if (meta.Bdstoken.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken);
-                        using var req = Req(HttpMethod.Get, url, ShareCookie());
-                        using var resp = await _api.SendAsync(req, cancel);
-                        var body = await resp.Content.ReadAsStringAsync(cancel);
-                        var errno = ReadErrno(body);
-                        if (errno == 0) doc = JsonDocument.Parse(body);
-                        else if (errno == -9 || errno == 9019) continue;
-                        else { LogStore.E("百度列直链放弃 errno " + errno + "，转 api/download 回退"); break; }
-                    }
-                    if (doc == null) break;
-                    int items = 0;
-                    using (doc)
-                    {
-                        var root = doc.RootElement;
-                        if (uk.Length == 0) uk = JStr(root, "uk");
-                        if (root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                        JsonDocument doc = null;
+                        for (int attempt = 0; attempt < 2 && doc == null; attempt++)
                         {
-                            foreach (var it in arr.EnumerateArray())
+                            if (!await VerifyAsync(shareRef, cancel)) throw new Exception("准备下载(verify)：" + LastError);
+                            var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&dlink=1&channel=chunlei&clienttype=0&web=1";
+                            if (dir.Length == 0) url += "&root=1";
+                            else url += "&dir=" + Uri.EscapeDataString(dir);
+                            if (meta.Bdstoken.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken);
+                            using var req = Req(HttpMethod.Get, url, ShareCookie());
+                            using var resp = await _api.SendAsync(req, cancel);
+                            var body = await resp.Content.ReadAsStringAsync(cancel);
+                            var errno = ReadErrno(body);
+                            if (errno == 0) doc = JsonDocument.Parse(body);
+                            else if (errno == -9 || errno == 9019) continue;
+                            else { LogStore.E("百度列直链放弃(dir=" + (dir.Length == 0 ? "root" : dir) + ", errno " + errno + ")"); break; }
+                        }
+                        if (doc == null) break;
+                        int items = 0;
+                        using (doc)
+                        {
+                            var root = doc.RootElement;
+                            if (uk.Length == 0) uk = JStr(root, "uk");
+                            if (meta.Sign.Length == 0) meta.Sign = JStr(root, "sign");
+                            if (meta.Timestamp.Length == 0) meta.Timestamp = JStr(root, "timestamp");
+                            if (root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)
                             {
-                                items++;
-                                var fid = JStr(it, "fs_id");
-                                if (it.TryGetProperty("dlink", out var dl))
+                                foreach (var it in arr.EnumerateArray())
                                 {
-                                    var v = dl.ValueKind == JsonValueKind.String ? dl.GetString() ?? "" : "";
-                                    if (v.Length > 0 && need.Contains(fid)) { dlinks[fid] = v; need.Remove(fid); }
+                                    items++;
+                                    var fid = JStr(it, "fs_id");
+                                    if (it.TryGetProperty("dlink", out var dl))
+                                    {
+                                        var v = dl.ValueKind == JsonValueKind.String ? dl.GetString() ?? "" : "";
+                                        if (v.Length > 0 && need.Contains(fid)) { dlinks[fid] = v; need.Remove(fid); }
+                                    }
                                 }
                             }
                         }
+                        if (items == 0) break;
+                        page++;
                     }
-                    if (items == 0) break;
-                    page++;
+                    if (need.Count == 0) break;
                 }
             }
 
@@ -530,6 +555,11 @@ public sealed class BaiduProvider : IPanProvider
                 using var req2 = Req(HttpMethod.Get, quotaUrl, cookie);
                 using var resp2 = await _api.SendAsync(req2, cancel);
                 errno = ReadErrno(await resp2.Content.ReadAsStringAsync(cancel));
+            }
+            if (errno == -6) // 端点仍说未登录 → 用 disk/main 会话页复核（页面能开即会话有效）
+            {
+                var sess = await SessionOkAsync(cookie, cancel);
+                if (sess.Length > 0) { AccountName = sess; return (true, sess); }
             }
             if (errno == 0)
             {

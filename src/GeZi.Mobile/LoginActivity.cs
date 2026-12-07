@@ -319,12 +319,44 @@ public class LoginActivity : Activity
                         _hint.Text = "未读到有效 BDUSS，请先在页面完成登录";
                         return;
                     }
-                    var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
-                    rec.BaiduCookie = ck;
-                    try { rec.BaiduUa = _web.Settings.UserAgentString ?? ""; } catch { }
-                    rec.Name = "";
-                    AccountStore.Save(ExtraPan.Baidu, rec);
-                    ValidateAndFinish("Cookie 已保存，校验中…");
+                    _hint.Text = "页面内校验中…";
+                    var ua = "";
+                    try { ua = _web.Settings.UserAgentString ?? ""; } catch { }
+                    _web.EvaluateJavascript(BaiduProbeJs, new JsResult(raw =>
+                    {
+                        try
+                        {
+                            var token = "";
+                            var errno = -999;
+                            var s = raw ?? "";
+                            if (s.StartsWith("\""))
+                            {
+                                try { s = System.Text.Json.JsonSerializer.Deserialize<string>(s) ?? ""; }
+                                catch { s = s.Trim('"'); }
+                            }
+                            var bar = s.IndexOf('|');
+                            if (bar > 0) { token = s.Substring(0, bar); s = s.Substring(bar + 1); }
+                            var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
+                            if (em.Success) errno = int.Parse(em.Groups[1].Value);
+                            if (errno == 0)
+                            {
+                                var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
+                                rec.BaiduCookie = ck;
+                                rec.BaiduUa = ua;
+                                if (token.Length > 0) rec.BaiduToken = token;
+                                rec.Name = "";
+                                AccountStore.Save(ExtraPan.Baidu, rec);
+                                Toast.MakeText(this, "登录成功", ToastLength.Long).Show();
+                                Finish();
+                            }
+                            else
+                            {
+                                _hint.Text = "页面内校验失败 errno " + errno + "，请重新登录";
+                                try { _web.Reload(); } catch { }
+                            }
+                        }
+                        catch (Exception ex) { _hint.Text = "校验异常：" + ex.Message; }
+                    }));
                     return;
                 }
                 case PanKind.Aliyun:
@@ -432,6 +464,14 @@ public class LoginActivity : Activity
             _cb(s);
         }
     }
+
+    // —— 百度：在页面上下文内 fetch api/list（与网页同源同上下文），顺带读运行时 bdstoken ——
+    const string BaiduProbeJs = @"(function(){
+  var t='';
+  try{ t=(window.locals&&window.locals.bdstoken)||(window.yunData&&window.yunData.bdstoken)||''; }catch(e){}
+  var u='/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1'+(t?('&bdstoken='+encodeURIComponent(t)):'');
+  return fetch(u,{credentials:'include'}).then(function(r){return r.text()}).then(function(x){return t+'|'+x.slice(0,200)});
+})()";
 
     // —— 阿里：扫 sessionStorage/localStorage 已知键 + 所有含 token 的键，优先 refresh_token ——
     const string AliyunScript = @"
