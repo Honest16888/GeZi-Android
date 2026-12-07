@@ -141,6 +141,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.6 | 2026-12 | 下载按钮「取链中」反馈 +75s 客户端超时兜底；百度接口15s 超时；取链全流程日志 |
 | v1.3.5 | 2026-12 | 取直链 root-first 根治 dir=基目录 errno2；登录页内 fetch 校验 + 抓运行时 bdstoken；外部校验 disk/main 会话复核 |
 | v1.3.4 | 2026-12 | 百度补 bdstoken（自愈获取并保存）；新增 api/sharedownload 兜底取链；X-Requested-With；诊断带 bdstoken 长度 |
 | v1.3.3 | 2026-12 | 百度 API 用登录 WebView 真实 UA；校验失败 quota 复核 + BDUSS 长度/Cookie 名单诊断 |

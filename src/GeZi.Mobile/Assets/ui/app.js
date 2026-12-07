@@ -222,13 +222,21 @@ $('#btnDownload').onclick = async () => {
   if (!files.length) { toast('请勾选文件'); return; }
   const relDir = crumbs.map(c => c.name).join('/');
   const parentFid = crumbs.length ? crumbs[crumbs.length - 1].fid : '';
+  const btn = $('#btnDownload');
+  const oldTxt = btn.textContent;
+  btn.disabled = true; btn.textContent = '取链中…';
+  toast('取链中，请稍候…');
   try {
-    const r = await post('/api/download', { ...shareObj(), relDir, parentFid, files });
+    const r = await Promise.race([
+      post('/api/download', { ...shareObj(), relDir, parentFid, files }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('取链超时，请到设置→日志查看进度')), 75000)),
+    ]);
     toast('已加入 ' + r.queued + ' 个下载任务');
     selected.clear();
     $$('#filelist input[type=checkbox]').forEach(cb => cb.checked = false);
     switchTab('tasks');
   } catch (e) { toast('加入失败：' + e.message); }
+  finally { btn.disabled = false; btn.textContent = oldTxt; }
 };
 function switchTab(p) {
   const target = $$('nav a').find(x => x.dataset.p === p);

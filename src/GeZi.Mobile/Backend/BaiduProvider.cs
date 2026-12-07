@@ -30,7 +30,7 @@ public static class ExtraPan
 /// </summary>
 public sealed class BaiduProvider : IPanProvider
 {
-    static readonly HttpClient _api = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    static readonly HttpClient _api = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
     static readonly HttpClient _dl = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
     readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -313,9 +313,11 @@ public sealed class BaiduProvider : IPanProvider
         await _gate.WaitAsync(cancel);
         try
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             if (!IsLoggedIn) throw new Exception("百度网盘 未登录，请先到「账号」页登录");
             if (!await VerifyAsync(shareRef, cancel)) throw new Exception(LastError);
             var meta = await GetPageMetaAsync(shareRef, cancel);
+            LogStore.I("[百度取链] 页参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length + " shareid=" + meta.ShareId.Length);
 
             // 按父目录分组（UI 单次选择均来自同一目录视图，通常只有一个父目录）
             var parents = new HashSet<string>();
@@ -330,6 +332,7 @@ public sealed class BaiduProvider : IPanProvider
                 if (!wanted.TryGetValue(parent, out var set)) wanted[parent] = set = new HashSet<string>();
                 set.Add(f.Fid);
             }
+            LogStore.I("[百度取链] 目录组 " + (parents.Count == 0 ? "(空)" : string.Join(" | ", parents)));
 
             var dlinks = new Dictionary<string, string>();
             string uk = "";
@@ -386,6 +389,7 @@ public sealed class BaiduProvider : IPanProvider
                         page++;
                     }
                     if (need.Count == 0) break;
+                    LogStore.I("[百度取链] dir=" + (dir.Length == 0 ? "root" : dir) + " 剩余未取=" + need.Count);
                 }
             }
 
@@ -409,6 +413,7 @@ public sealed class BaiduProvider : IPanProvider
                 var final = await ResolveAsync(dl, cancel);
                 result.Add(new DownloadLink { Fid = f.Fid, DownloadUrl = final, Name = f.Name, Size = f.Size, Md5 = f.Md5 });
             }
+            LogStore.I("[百度取链] 完成 " + result.Count + " 条，耗时 " + sw.ElapsedMilliseconds + "ms");
             return result;
         }
         finally { _gate.Release(); }
