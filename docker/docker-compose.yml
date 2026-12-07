@@ -12,6 +12,9 @@ services:
     container_name: gezi
     ports:
       - "49527:49527"
+    # 软路由/OpenClash 等环境 bridge 网段443被拦截导致全部 Connection refused 时，
+    # 改用宿主机网络（同时必须注释掉上面的 ports）：
+    # network_mode: host
     volumes:
       # 账号 / 设置 / 任务持久化
       - ./data:/data

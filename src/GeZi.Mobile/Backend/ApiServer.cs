@@ -15,7 +15,7 @@ public static class ApiServer
     static volatile bool _running;
     public static int Port { get; private set; }
 
-    static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
     public static void Start(int port = 49527)
     {
@@ -499,7 +499,7 @@ public static class ApiServer
 #else
             platform = "headless",
 #endif
-            version = "1.3.8",
+            version = "1.3.9",
         };
     }
 
@@ -598,7 +598,9 @@ public static class ApiServer
 
     static string SaveSettings(string body)
     {
-        var s = JsonSerializer.Deserialize<AppSettings>(body) ?? new AppSettings();
+        var cur = SettingsStore.Load();
+        var s = JsonSerializer.Deserialize<AppSettings>(body, JOpts) ?? new AppSettings();
+        s.Agreed = cur.Agreed || s.Agreed;
         SettingsStore.Save(s);
         return Ok(new { ok = true });
     }

@@ -39,6 +39,7 @@ public sealed class BaiduProvider : IPanProvider
 
     public string LastError { get; private set; } = "";
     public string AccountName { get; private set; } = "";
+    public string AccountId => "";
     public string AvatarUrl => "";
 
     public PanKind Kind => ExtraPan.Baidu;

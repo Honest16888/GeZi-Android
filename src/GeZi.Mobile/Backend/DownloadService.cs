@@ -27,21 +27,11 @@ public static class DownloadService
     static DownloadScheduler _scheduler;
     static readonly ConcurrentDictionary<string, TaskSnapshot> _tasks = new();
     static readonly ConcurrentDictionary<string, DownloadJob> _jobs = new();
-    static readonly Queue<Batch> _pending = new();
-    static bool _pumping;
     static CancellationTokenSource _cts = new();
     static int _seq;
     static readonly ConcurrentDictionary<string, SavedTask> _saved = new();
     static bool _restored;
     static long _lastSaveMs;
-
-    class Batch
-    {
-        public PanShareRef Share;
-        public List<PanFileEntry> Files;
-        public string RelDir;
-        public List<DownloadJob> Jobs = new();
-    }
 
     static DownloadScheduler Scheduler
     {
@@ -50,7 +40,10 @@ public static class DownloadService
             lock (_lock)
             {
                 _scheduler ??= new DownloadScheduler(
-                    Math.Max(1, SettingsStore.Load().ConcurrentTasks));
+                    Math.Max(1, SettingsStore.Load().ConcurrentTasks))
+                {
+                    Log = msg => LogStore.I(msg),
+                };
                 return _scheduler;
             }
         }
@@ -96,45 +89,24 @@ public static class DownloadService
         }
         Persist();
 
-        lock (_lock) _pending.Enqueue(new Batch { Share = share, Files = ok, RelDir = relDir, Jobs = jobs });
-        _ = PumpAsync();
+        _ = RunBatchAsync(jobs);
         return ok.Count;
     }
 
-    static async Task PumpAsync()
+    static Task RunBatchAsync(List<DownloadJob> jobs) => Task.Run(async () =>
     {
-        lock (_lock)
-        {
-            if (_pumping) return;
-            _pumping = true;
-        }
+        var active = jobs.Where(j => !j.Cancel.IsCancellationRequested).ToList();
+        if (active.Count == 0) return;
         try
         {
-            while (true)
-            {
-                Batch batch;
-                lock (_lock)
-                {
-                    if (_pending.Count == 0) break;
-                    batch = _pending.Dequeue();
-                }
-                if (batch.Jobs.Count == 0) continue;
-                try
-                {
-                    var progress = new InlineProgress(OnJobUpdate);
-                    await Scheduler.RunAllAsync(batch.Jobs, progress, _cts.Token).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    LogStore.E("批次执行失败: " + ex.Message);
-                }
-            }
+            var progress = new InlineProgress(OnJobUpdate);
+            await Scheduler.RunAllAsync(active, progress, _cts.Token).ConfigureAwait(false);
         }
-        finally
+        catch (Exception ex)
         {
-            lock (_lock) _pumping = false;
+            LogStore.E("批次执行失败: " + ex.Message);
         }
-    }
+    });
 
     sealed class InlineProgress : IProgress<JobUpdate>
     {
@@ -147,6 +119,7 @@ public static class DownloadService
     {
         if (u?.Job == null) return;
         var snap = _tasks.GetOrAdd(u.Job.Id, _ => new TaskSnapshot { Id = u.Job.Id, Name = u.Job.Name });
+        if (snap.State == "Cancelled" && u.State != JobState.Cancelled) return;
         snap.State = u.State.ToString();
         snap.Dest = u.Job.Dest;
         snap.Size = u.Job.Pending?.Size ?? snap.Size;
@@ -500,15 +473,8 @@ public static class DownloadService
             var job = BuildResumeJob(r, link, share, file);
             _jobs[id] = job;
             _tasks[id] = snap;
-            lock (_lock) _pending.Enqueue(new Batch
-            {
-                Share = share,
-                Files = new List<PanFileEntry> { file },
-                RelDir = r.RelDir,
-                Jobs = new List<DownloadJob> { job },
-            });
             Persist();
-            _ = PumpAsync();
+            _ = RunBatchAsync(new List<DownloadJob> { job });
         }
         catch (Exception ex)
         {
@@ -521,8 +487,19 @@ public static class DownloadService
 
     public static void Cancel(string id)
     {
-        if (_jobs.TryGetValue(id, out var j)) { try { j.CancelJob(); } catch { } }
-        else if (_tasks.TryGetValue(id, out var st)) { st.State = "Cancelled"; st.Speed = 0; }
+        if (_tasks.TryGetValue(id, out var st))
+        {
+            st.Speed = 0;
+            if (st.State == "Queued" || st.State == "Paused")
+                st.State = "Cancelled";
+            else if (st.State == "Downloading")
+                st.State = "Cancelling";
+        }
+        if (_jobs.TryGetValue(id, out var j))
+        {
+            try { j.CancelJob(); } catch { }
+            try { j.ResumeJob(); } catch { }
+        }
         if (_saved.TryGetValue(id, out var sv)) { sv.State = "Cancelled"; Persist(); }
     }
 

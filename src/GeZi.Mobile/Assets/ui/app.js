@@ -288,7 +288,7 @@ async function loadTasks() {
       try { await post('/api/task', { id, action: b.dataset.a }); setTimeout(loadTasks, 400); }
       catch (e) { toast(e.message); }
     });
-    const busy = list.some(t => ['Downloading', 'Queued', 'Paused'].includes(t.state));
+    const busy = list.some(t => ['Downloading', 'Queued', 'Paused', 'Cancelling'].includes(t.state));
     clearTimeout(taskTimer);
     if (busy && !$('#page-tasks').classList.contains('hidden')) taskTimer = setTimeout(loadTasks, 1500);
   } catch (e) { }

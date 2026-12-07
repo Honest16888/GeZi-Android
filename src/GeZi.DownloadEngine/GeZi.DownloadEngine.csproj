@@ -14,7 +14,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\..\GeZi-downloader\src\GeZi.DownloadEngine\**\*.cs"
-             Exclude="..\..\..\GeZi-downloader\src\GeZi.DownloadEngine\obj\**;..\..\..\GeZi-downloader\src\GeZi.DownloadEngine\bin\**" />
+             Exclude="..\..\..\GeZi-downloader\src\GeZi.DownloadEngine\obj\**;..\..\..\GeZi-downloader\src\GeZi.DownloadEngine\bin\**;..\..\..\GeZi-downloader\src\GeZi.DownloadEngine\Transport\H2ChunkTransport.cs" />
+    <Compile Include="..\..\shims\DownloadEngine\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
