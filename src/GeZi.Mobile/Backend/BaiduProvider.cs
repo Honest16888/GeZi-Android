@@ -78,6 +78,38 @@ public sealed class BaiduProvider : IPanProvider
         return ExtraPan.Ua;
     }
 
+    static string SavedTok() => AccountStore.Get(ExtraPan.Baidu)?.BaiduToken ?? "";
+
+    static void SaveTok(string t)
+    {
+        try
+        {
+            var rec = AccountStore.Get(ExtraPan.Baidu);
+            if (rec != null && rec.BaiduToken != t) { rec.BaiduToken = t; AccountStore.Save(ExtraPan.Baidu, rec); }
+        }
+        catch { }
+    }
+
+    /// <summary>bdstoken：api/list、api/download 缺它会被判未登录。先用已存的，没有就从 disk/main 页自愈抓取。</summary>
+    async Task<string> ResolveTokenAsync(string cookie, CancellationToken cancel)
+    {
+        var tok = SavedTok();
+        if (tok.Length > 0) return tok;
+        foreach (var page in new[] { "https://pan.baidu.com/disk/main", "https://pan.baidu.com/" })
+        {
+            try
+            {
+                using var req = Req(HttpMethod.Get, page, cookie);
+                using var resp = await _api.SendAsync(req, cancel);
+                var html = await resp.Content.ReadAsStringAsync(cancel);
+                tok = Grab(html, "bdstoken", 80);
+                if (tok.Length > 0 && tok != "null") { SaveTok(tok); return tok; }
+            }
+            catch { }
+        }
+        return "";
+    }
+
     static int BduLen(string ck)
     {
         var i = ck.IndexOf("BDUSS=", StringComparison.Ordinal);
@@ -106,6 +138,7 @@ public sealed class BaiduProvider : IPanProvider
         var req = new HttpRequestMessage(m, url);
         req.Headers.TryAddWithoutValidation("User-Agent", ApiUa());
         req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+        req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
         if (!string.IsNullOrEmpty(cookie)) req.Headers.TryAddWithoutValidation("Cookie", cookie);
         return req;
     }
@@ -335,7 +368,17 @@ public sealed class BaiduProvider : IPanProvider
             {
                 if (f.IsDir) continue;
                 if (!dlinks.TryGetValue(f.Fid, out var dl) || dl.Length == 0)
-                    dl = await ApiDownloadAsync(f, uk, meta, cancel); // 回退 api/download（带分享页 sign/timestamp）
+                {
+                    try
+                    {
+                        dl = await ApiDownloadAsync(f, uk, meta, cancel); // 回退 api/download（sign/timestamp/bdstoken）
+                    }
+                    catch (Exception ex1)
+                    {
+                        try { dl = await SharedownloadAsync(f, uk, shareRef.ShareId, meta, cancel); } // 网页端现用接口
+                        catch (Exception ex2) { throw new Exception(ex1.Message + " → " + ex2.Message); }
+                    }
+                }
                 var final = await ResolveAsync(dl, cancel);
                 result.Add(new DownloadLink { Fid = f.Fid, DownloadUrl = final, Name = f.Name, Size = f.Size, Md5 = f.Md5 });
             }
@@ -351,6 +394,7 @@ public sealed class BaiduProvider : IPanProvider
         public string Timestamp = "";
         public string Bdstoken = "";
         public string Uk = "";
+        public string ShareId = "";
     }
 
     readonly Dictionary<string, PageMeta> _metaCache = new();
@@ -385,6 +429,7 @@ public sealed class BaiduProvider : IPanProvider
             meta.Timestamp = Grab(html, "timestamp", 14);
             meta.Bdstoken = Grab(html, "bdstoken", 80);
             meta.Uk = Grab(html, "share_uk", 20);
+            meta.ShareId = Grab(html, "shareid", 20);
         }
         catch { }
         _metaCache[s.ShareId] = meta;
@@ -394,16 +439,51 @@ public sealed class BaiduProvider : IPanProvider
     /// <summary>回退：/api/download 带分享页 sign/timestamp/bdstoken 换 dlink。</summary>
     async Task<string> ApiDownloadAsync(PanFileEntry f, string uk, PageMeta meta, CancellationToken cancel)
     {
+        var bt = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
         var url = $"https://pan.baidu.com/api/download?sign={Uri.EscapeDataString(meta.Sign)}&timestamp={Uri.EscapeDataString(meta.Timestamp)}&fid={Uri.EscapeDataString(f.Fid)}&uk={Uri.EscapeDataString(uk)}&product=share&channel=chunlei&clienttype=0&web=1";
-        if (meta.Bdstoken.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken);
+        if (bt.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(bt);
         using var req = Req(HttpMethod.Get, url, ShareCookie());
         using var resp = await _api.SendAsync(req, cancel);
         var body = await resp.Content.ReadAsStringAsync(cancel);
         var errno = ReadErrno(body);
-        if (errno != 0) throw new Exception($"取直链(api/download) errno {errno}：" + ErrnoMsg(errno));
+        if (errno != 0) throw new Exception($"取直链(api/download) errno {errno}：" + ErrnoMsg(errno) + "（bdstoken " + bt.Length + "字）");
         using var d = JsonDocument.Parse(body);
         var link = d.RootElement.TryGetProperty("dlink", out var e) ? e.GetString() ?? "" : "";
         if (link.Length == 0) throw new Exception("百度未返回直链（可能超出非会员下载限制）");
+        return link;
+    }
+
+    /// <summary>网页端现用的取链接口：api/sharedownload（sign/timestamp/bdstoken + fid_list）。</summary>
+    async Task<string> SharedownloadAsync(PanFileEntry f, string uk, string shareId, PageMeta meta, CancellationToken cancel)
+    {
+        var tok = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
+        var pid = meta.ShareId.Length > 0 ? meta.ShareId : shareId;
+        var url = $"https://pan.baidu.com/api/sharedownload?sign={Uri.EscapeDataString(meta.Sign)}&timestamp={Uri.EscapeDataString(meta.Timestamp)}&bdstoken={Uri.EscapeDataString(tok)}&fr=share&channel=chunlei&clienttype=1&app_id=250528&web=1";
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["encrypt"] = "0",
+            ["product"] = "share",
+            ["uk"] = uk,
+            ["primaryid"] = pid,
+            ["fid_list"] = "[" + f.Fid + "]",
+            ["path"] = "",
+        });
+        using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+        req.Headers.TryAddWithoutValidation("User-Agent", ApiUa());
+        req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+        req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+        var ck = ShareCookie();
+        if (ck.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", ck);
+        using var resp = await _api.SendAsync(req, cancel);
+        var rb = await resp.Content.ReadAsStringAsync(cancel);
+        var errno = ReadErrno(rb);
+        if (errno != 0) throw new Exception($"取直链(sharedownload) errno {errno}：" + ErrnoMsg(errno) + "（bdstoken " + tok.Length + "字）");
+        using var d = JsonDocument.Parse(rb);
+        var root = d.RootElement;
+        var link = root.TryGetProperty("dlink", out var e1) ? e1.GetString() ?? "" : "";
+        if (link.Length == 0 && root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array && arr.GetArrayLength() > 0)
+            link = arr[0].TryGetProperty("dlink", out var e2) ? e2.GetString() ?? "" : "";
+        if (link.Length == 0) throw new Exception("sharedownload 未返回直链（bdstoken " + tok.Length + "字）");
         return link;
     }
 
@@ -436,14 +516,18 @@ public sealed class BaiduProvider : IPanProvider
         if (cookie.IndexOf("BDUSS=", StringComparison.Ordinal) < 0) { LastError = "Cookie 缺少 BDUSS"; return (false, ""); }
         try
         {
-            using var req = Req(HttpMethod.Get,
-                "https://pan.baidu.com/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1", cookie);
+            var tok = await ResolveTokenAsync(cookie, cancel);
+            var listUrl = "https://pan.baidu.com/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1"
+                + (tok.Length > 0 ? "&bdstoken=" + Uri.EscapeDataString(tok) : "");
+            using var req = Req(HttpMethod.Get, listUrl, cookie);
             using var resp = await _api.SendAsync(req, cancel);
             var body = await resp.Content.ReadAsStringAsync(cancel);
             var errno = ReadErrno(body);
             if (errno == -6) // api/list 说未登录时，换 quota 端点复核一次
             {
-                using var req2 = Req(HttpMethod.Get, "https://pan.baidu.com/api/quota?app_id=250528&channel=chunlei&clienttype=0&web=1", cookie);
+                var quotaUrl = "https://pan.baidu.com/api/quota?app_id=250528&channel=chunlei&clienttype=0&web=1"
+                    + (tok.Length > 0 ? "&bdstoken=" + Uri.EscapeDataString(tok) : "");
+                using var req2 = Req(HttpMethod.Get, quotaUrl, cookie);
                 using var resp2 = await _api.SendAsync(req2, cancel);
                 errno = ReadErrno(await resp2.Content.ReadAsStringAsync(cancel));
             }
@@ -454,7 +538,7 @@ public sealed class BaiduProvider : IPanProvider
                 return (true, nick);
             }
             LastError = errno == -6
-                ? "Cookie 无效或已过期（BDUSS " + BduLen(cookie) + "字；" + CookieNames(cookie) + "），请退出后重新登录"
+                ? "Cookie 无效或已过期（BDUSS " + BduLen(cookie) + "字；bdstoken " + tok.Length + "字；" + CookieNames(cookie) + "），请退出后重新登录"
                 : $"百度返回 errno {errno}";
             return (false, "");
         }

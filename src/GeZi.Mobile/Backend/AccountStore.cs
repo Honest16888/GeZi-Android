@@ -18,6 +18,7 @@ public class AccountRecord
     public string DeviceId { get; set; } = "";
     public string BaiduCookie { get; set; } = "";
     public string BaiduUa { get; set; } = "";
+    public string BaiduToken { get; set; } = "";
     public string Name { get; set; } = "";
     public long UpdatedAt { get; set; }
 }

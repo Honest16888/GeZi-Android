@@ -141,6 +141,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.4 | 2026-12 | 百度补 bdstoken（自愈获取并保存）；新增 api/sharedownload 兜底取链；X-Requested-With；诊断带 bdstoken 长度 |
 | v1.3.3 | 2026-12 | 百度 API 用登录 WebView 真实 UA；校验失败 quota 复核 + BDUSS 长度/Cookie 名单诊断 |
 | v1.3.2 | 2026-12 | 百度取直链带分享页 sign/timestamp/bdstoken；错误信息带 errno+环节；解析成功文案修复 undefined |
 | v1.3.1 | 2026-12 | 退出登录清除 WebView Cookie；百度 BDUSS 有效性校验 + 校验失败自动刷新登录页；账号卡片自动刷新 |
