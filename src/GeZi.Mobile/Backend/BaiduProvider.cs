@@ -89,7 +89,9 @@ public sealed class BaiduProvider : IPanProvider
             if (final.Contains("passport") || final.Contains("login")) return "";
             var html = await resp.Content.ReadAsStringAsync(cancel);
             var u = Grab(html, "username", 32);
-            return u.Length > 0 && u != "null" ? u : "百度网盘用户";
+            if (u.Length == 0 || u == "null") u = Grab(html, "netdisk_username", 32);
+            if (u.Length > 0 && u != "null") return u;
+            return ""; // 拿不到账号名 = 会话不可信，宁可判失败也不误判成功
         }
         catch { return ""; }
     }

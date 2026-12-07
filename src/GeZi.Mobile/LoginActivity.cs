@@ -338,22 +338,21 @@ public class LoginActivity : Activity
                             if (bar > 0) { token = s.Substring(0, bar); s = s.Substring(bar + 1); }
                             var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
                             if (em.Success) errno = int.Parse(em.Groups[1].Value);
+                            var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
+                            rec.BaiduCookie = ck;
+                            rec.BaiduUa = ua;
+                            if (token.Length > 0) rec.BaiduToken = token;
+                            rec.Name = "";
+                            AccountStore.Save(ExtraPan.Baidu, rec);
                             if (errno == 0)
                             {
-                                var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
-                                rec.BaiduCookie = ck;
-                                rec.BaiduUa = ua;
-                                if (token.Length > 0) rec.BaiduToken = token;
-                                rec.Name = "";
-                                AccountStore.Save(ExtraPan.Baidu, rec);
                                 Toast.MakeText(this, "登录成功", ToastLength.Long).Show();
-                                Finish();
                             }
                             else
                             {
-                                _hint.Text = "页面内校验失败 errno " + errno + "，请重新登录";
-                                try { _web.Reload(); } catch { }
+                                Toast.MakeText(this, "页面内校验 errno " + errno + "，已保存 Cookie，可直接返回试下载", ToastLength.Long).Show();
                             }
+                            Finish();
                         }
                         catch (Exception ex) { _hint.Text = "校验异常：" + ex.Message; }
                     }));
