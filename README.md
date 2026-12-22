@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现。
 
-当前版本：**v1.2.1**（versionCode 8）
+当前版本：**v1.3.10**（versionCode 20）
 
 ---
 
@@ -33,6 +33,9 @@
 ### 账号与工具
 - **扫码 / 验证码登录**：应用内 WebView 完成登录，Cookie 仅存本机
 - **网速测速**：账号页各网盘「测速」显示连接延时与吞吐
+- **网络自检**：`/api/netcheck` 对五个网盘域名做 DNS → TCP443 → HTTPS 三段探测，Docker/软路由连不通时一发定位（issue#1 实战验证）
+- **运行日志**：设置页查看 + **一键复制**；百度取链全流程落日志（目录组 / 页参数 / 环节 errno / 耗时），排障不求人
+- **登录方式**：Android 应用内 WebView 登录（百度为页面内校验并抓运行时凭证），无头/Docker 版账号页「导Cookie」粘贴导入
 - **下载目录可见**：首页常驻保存路径指示，任务列表显示每个文件的落盘路径，一键复制
 
 ### 界面
@@ -43,7 +46,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   直链：[GeZiMobile-v1.2.1.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.2.1/GeZiMobile-v1.2.1.apk)（约 32 MB）
+   当前直链：[GeZiMobile-v1.3.10.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.10/GeZiMobile-v1.3.10.apk)（约 33 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -121,18 +124,20 @@ GeZiMobile/
 ├── README.md
 ├── NOTICE                       # 第三方 / 上游项目署名
 ├── keystore/                    # 发布签名（测试密钥，可自行更换）
-├── tools/                       # ws_eval.py(WebView 调试) · testserver.py(Range 测试服)
+├── docker/                      # Dockerfile + docker-compose（NAS 无头部署）
+├── shims/                       # 兼容垫片（DPAPI / WinHttp / JS 序列化等）
+├── tools/                       # ws_eval.py · testserver.py · e2e_baidu.sh(百度E2E)
 └── src/
     ├── GeZi.Core/               # 链接原项目：模型 / 工具 / 摘要
-    ├── GeZi.Providers/          # 链接原项目：四网盘协议实现
+    ├── GeZi.Providers/          # 链接原项目：夸克/UC/阿里/迅雷协议（百度为本仓库新增）
     ├── GeZi.DownloadEngine/     # 链接原项目：下载调度 / 分块 / 校验 / .geziresume
-    ├── GeZi.Mobile/             # Android 宿主（本仓库独有）
-    │   ├── Backend/             #   ApiServer / DownloadService / TaskStore / AccountStore
-    │   ├── Assets/ui/           #   WebView 前端（HTML/CSS/JS）
-    │   ├── MainActivity.cs      #   入口 Activity
-    │   ├── LoginActivity.cs     #   网盘登录 WebView
-    │   └── AndroidManifest.xml
-    └── shims/                   # 原项目依赖的兼容垫片
+    ├── GeZi.Headless/           # 无头宿主（Docker/NAS 版，复用 Backend + 网页 UI）
+    └── GeZi.Mobile/             # Android 宿主（本仓库独有）
+        ├── Backend/             #   ApiServer / DownloadService / BaiduProvider / AccountStore
+        ├── Assets/ui/           #   WebView 前端（HTML/CSS/JS）
+        ├── MainActivity.cs      #   入口 Activity（含隐藏 WebView 运行时取参）
+        ├── LoginActivity.cs     #   网盘登录 WebView
+        └── AndroidManifest.xml
 ```
 
 ## 📜 更新日志
@@ -177,7 +182,7 @@ GeZiMobile/
 ## 📜 开源声明与署名
 
 - 本项目基于 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)**（桌面版，.NET Framework 4.8 + WPF）二次开发，
-  解析协议、四网盘客户端与下载引擎代码直接复用自该项目，**版权归原作者所有**。
+  解析协议、夸克/UC/阿里/迅雷客户端与下载引擎代码直接复用自该项目（百度网盘为本仓库新增），**版权归原作者所有**。
 - 详见 [NOTICE](NOTICE) 文件。
 - 本项目整体遵循 **[AGPL-3.0](LICENSE)** 协议开源。
 
@@ -218,13 +223,23 @@ docker compose up -d --build
 | 端口 | 默认 `49527`，改 compose 的 `ports` 与 `GEZI_PORT` |
 | 时区 | 默认 `Asia/Shanghai` |
 
+### 连通性排查
+
+- **全部 Connection refused / 解析失败**：在 NAS 上执行
+  `curl http://127.0.0.1:49527/api/netcheck` —— 对五个网盘域名做
+  DNS → TCP443 → HTTPS 三段探测，直接指出断在哪一层
+- **软路由 / OpenClash 环境**（bridge 网段443被拦截）：compose 改
+  `network_mode: host`（同时注释掉 `ports`）
+- **宿主机代理环境**：docker 同目录建 `.env` 写
+  `GEZI_PROXY=http://IP:PORT`，容器内请求走该代理；默认空值 = 直连
+
 ### 说明
 
 - 无头版与手机版**功能一致**：解析 / 多线程 / 断点续传 / 边下边播（Range 流）全支持；
   差异仅在登录方式（导Cookie）与「粘贴」按钮（浏览器手动粘贴兜底）。
 - 局域网直接访问，**无鉴权**——只建议在受信内网使用，勿直接暴露公网。
-- 单架构镜像基于 `linux-x64` runtime；ARM NAS（如部分群晖）需在目标机上
-  `docker buildx build --platform linux/arm64` 交叉构建。
+- 镜像按**构建机架构自动选择** runtime（x86_64 → linux-x64，arm64 → linux-arm64），
+  x86 与 ARM NAS 均可直接 `docker compose up -d --build`。
 
 ## 📄 许可证
 
