@@ -112,6 +112,9 @@ public static class ShareService
             throw new Exception(DisplayName(kind) + " 未登录，请先到「账号」页登录");
 
         using var client = new GeZi.Providers.Quark.QuarkClient(cookie, kind);
+        // 夸克/UC 的 __puus 会轮换：取链前先刷新，否则旧凭证签出的直链被 CDN 一律412（重新取链也带旧凭证，永远失败）
+        try { await client.RefreshPuusAsync().ConfigureAwait(false); }
+        catch (Exception ex) { LogStore.I("刷新会话凭证失败(继续取链): " + ex.Message); }
         var stoken = await client.GetStokenAsync(share.ShareId, share.Passcode ?? "").ConfigureAwait(false);
         if (string.IsNullOrEmpty(stoken))
             throw new Exception("分享凭证获取失败（链接无效或提取码错误）");
