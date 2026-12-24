@@ -5,8 +5,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>com.gezi.downloader</ApplicationId>
-    <ApplicationVersion>34</ApplicationVersion>
-    <ApplicationDisplayVersion>1.3.24</ApplicationDisplayVersion>
+    <ApplicationVersion>35</ApplicationVersion>
+    <ApplicationDisplayVersion>1.3.25</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <AndroidSdkDirectory>C:\Users\ThinkPink\AppData\Local\Android\Sdk</AndroidSdkDirectory>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>

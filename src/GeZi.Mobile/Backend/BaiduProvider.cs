@@ -618,6 +618,7 @@ public sealed class BaiduProvider : IPanProvider
         {
             var url = "https://pan.baidu.com/s/1" + s.ShareId + (string.IsNullOrEmpty(s.Passcode) ? "" : "?pwd=" + Uri.EscapeDataString(s.Passcode));
             using var req = Req(HttpMethod.Get, url, ShareCookie());
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
             using var resp = await _api.SendAsync(req, cancel);
             var html = await resp.Content.ReadAsStringAsync(cancel);
             if (meta.Sign.Length == 0) meta.Sign = Grab(html, "sign", 120);

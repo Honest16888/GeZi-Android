@@ -29,7 +29,7 @@ public static class PanWv
         ws.JavaScriptEnabled = true;
         ws.DomStorageEnabled = true;
         // 与登录页一致的 UA 变换，页面拿到的数据才一致
-        ws.UserAgentString = ws.UserAgentString + " GeZiMobile/1.0";
+        ws.UserAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
         _wv.SetWebViewClient(new Cls());
     }
 
