@@ -358,12 +358,17 @@ public sealed class BaiduProvider : IPanProvider
                             var btt = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
                         if (btt.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(btt);
                             using var req = Req(HttpMethod.Get, url, ShareCookie());
-                            using var resp = await _api.SendAsync(req, cancel);
+                            HttpResponseMessage resp;
+                            try { resp = await _api.SendAsync(req, cancel); }
+                            catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
+                            using (resp)
+                            {
                             var body = await resp.Content.ReadAsStringAsync(cancel);
                             var errno = ReadErrno(body);
                             if (errno == 0) doc = JsonDocument.Parse(body);
                             else if (errno == -9 || errno == 9019) continue;
                             else { LogStore.E("百度列直链放弃(dir=" + (dir.Length == 0 ? "root" : dir) + ", errno " + errno + ")"); break; }
+                            }
                         }
                         if (doc == null) break;
                         int items = 0;
@@ -406,9 +411,11 @@ public sealed class BaiduProvider : IPanProvider
                     {
                         dl = await ApiDownloadAsync(f, uk, meta, cancel); // 回退 api/download（sign/timestamp/bdstoken）
                     }
+                    catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
                     catch (Exception ex1)
                     {
                         try { dl = await SharedownloadAsync(f, uk, shareRef.ShareId, meta, cancel); } // 网页端现用接口
+                        catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
                         catch (Exception ex2) { throw new Exception(ex1.Message + " → " + ex2.Message); }
                     }
                 }
@@ -471,7 +478,7 @@ public sealed class BaiduProvider : IPanProvider
   if(!o.tok){
     try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){o.tok=window[k];break;} } }catch(e){}
   }
-  return JSON.stringify(o);
+  return o;
 })()";
 
     async Task<PageMeta> GetPageMetaAsync(PanShareRef s, CancellationToken cancel)
