@@ -312,13 +312,13 @@ public class LoginActivity : Activity
             Action poll = null;
             poll = () => _web.EvaluateJavascript(BaiduProbePhase2Js, new JsResult(raw =>
             {
-                if (raw == "PENDING" && tries < 5) { tries++; h.PostDelayed(new Later(() => poll()), 1500); return; }
+                if (raw == "PENDING" && tries < 8) { tries++; h.PostDelayed(new Later(() => poll()), 1500); return; }
             try
             {
                 var token = "";
                 var errno = -999;
                 var s = raw ?? "";
-                if (s.Length == 0 || s == "null" || s == "undefined")
+                if (s.Length == 0 || s == "null" || s == "undefined" || s == "PENDING")
                 {
                     errno = -998;
                 }
@@ -546,7 +546,7 @@ public class LoginActivity : Activity
 })()";
 
     // Phase2：同步返回字符串结果（任何 WebView 都能取到）
-    const string BaiduProbePhase2Js = @"(function(){ return (typeof window.__gezi_probe==='string') ? window.__gezi_probe : 'PENDING'; })()";
+    const string BaiduProbePhase2Js = @"(function(){ var v=window.__gezi_probe; return (typeof v==='string' && v!=='P') ? v : 'PENDING'; })()";
 
     // —— 阿里：扫 sessionStorage/localStorage 已知键 + 所有含 token 的键，优先 refresh_token ——
     const string AliyunScript = @"
