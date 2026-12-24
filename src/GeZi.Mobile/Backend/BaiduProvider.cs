@@ -337,6 +337,20 @@ public sealed class BaiduProvider : IPanProvider
 
             var dlinks = new Dictionary<string, string>();
             string uk = "";
+
+            // 先用官方 filemetas 快速换 dlink（无需 sign）——全部命中则完全跳过慢速列表翻页
+            foreach (var f0 in files)
+            {
+                if (f0.IsDir || dlinks.ContainsKey(f0.Fid)) continue;
+                var m0 = await FileMetasAsync(f0, shareRef.ShareId, cancel);
+                if (m0.Length > 0)
+                {
+                    dlinks[f0.Fid] = m0;
+                    foreach (var kv in wanted) kv.Value.Remove(f0.Fid);
+                    LogStore.I("[百度取链] filemetas 预取命中 fid=" + f0.Fid);
+                }
+            }
+
             foreach (var parent in parents)
             {
                 var need = wanted[parent];
@@ -433,7 +447,7 @@ public sealed class BaiduProvider : IPanProvider
                         dl = fldl; // 分享页 yunData.file_list 自带 dlink（官方页面同款来源，无需 sign）
                         LogStore.I("[百度取链] file_list dlink 命中 fid=" + f.Fid);
                     }
-                    else if ((dl = await FileMetasAsync(f, cancel)).Length > 0)
+                    else if ((dl = await FileMetasAsync(f, shareRef.ShareId, cancel)).Length > 0)
                     {
                         LogStore.I("[百度取链] filemetas 直链 fid=" + f.Fid);
                     }
@@ -490,7 +504,7 @@ public sealed class BaiduProvider : IPanProvider
 
     /// <summary>官方页面同款换直链：GET /api/filemetas?target=[{fs_id}]&amp;dlink=1 —— 只要 Cookie，无需 sign。
     /// （页面字幕模块同款调用，实测 data:{target,text,dlink:1}）</summary>
-    async Task<string> FileMetasAsync(PanFileEntry f, CancellationToken ct)
+    async Task<string> FileMetasAsync(PanFileEntry f, string shareId, CancellationToken ct)
     {
         var forms = new[]
         {
@@ -504,7 +518,7 @@ public sealed class BaiduProvider : IPanProvider
                 var url = "https://pan.baidu.com/api/filemetas?target=" + Uri.EscapeDataString(tgt)
                         + "&dlink=1&text=1&channel=chunlei&clienttype=0&web=1";
                 using var req = Req(HttpMethod.Get, url, ShareCookie());
-                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + shareId);
                 using var resp = await _api.SendAsync(req, ct);
                 var body = await resp.Content.ReadAsStringAsync(ct);
                 var errno = ReadErrno(body);
