@@ -305,8 +305,14 @@ public class LoginActivity : Activity
         var ua = "";
         try { ua = _web.Settings.UserAgentString ?? ""; } catch { }
         _hint.Text = "页面内校验中…";
-        _web.EvaluateJavascript(BaiduProbeJs, new JsResult(raw =>
+        _web.EvaluateJavascript(BaiduProbePhase1Js, new JsResult(_ =>
         {
+            var h = new Android.OS.Handler(Android.OS.Looper.MainLooper);
+            var tries = 0;
+            Action poll = null;
+            poll = () => _web.EvaluateJavascript(BaiduProbePhase2Js, new JsResult(raw =>
+            {
+                if (raw == "PENDING" && tries < 5) { tries++; h.PostDelayed(new Later(() => poll()), 1500); return; }
             try
             {
                 var token = "";
@@ -369,6 +375,8 @@ public class LoginActivity : Activity
                 Finish();
             }
             catch (Exception ex) { _hint.Text = "校验异常：" + ex.Message; }
+            }));
+            poll();
         }));
     }
 
@@ -519,7 +527,10 @@ public class LoginActivity : Activity
     }
 
     // —— 百度：在页面上下文内 fetch api/list（与网页同源同上下文），顺带读运行时 bdstoken ——
-    const string BaiduProbeJs = @"(function(){
+    // Phase1：同步返回 started，后台发起 quota+list 请求并把结果写进 window.__gezi_probe
+    // —— 部分 WebView 的 evaluateJavascript 不等待 Promise（会把 Promise 序列化成 {}，正是 raw={} 的来源）
+    const string BaiduProbePhase1Js = @"(function(){
+  window.__gezi_probe='P';
   var t='';
   try{ t=(window.locals&&window.locals.bdstoken)||(window.yunData&&window.yunData.bdstoken)||''; }catch(e){}
   if(!t){ try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){t=window[k];break;} } }catch(e){} }
@@ -527,17 +538,15 @@ public class LoginActivity : Activity
   try{ keys=Object.keys(window).filter(function(k){return /bdstoken|csrf|token/i.test(k)}).slice(0,15).join(','); }catch(e){}
   var q='https://pan.baidu.com/api/quota?app_id=250528&channel=chunlei&clienttype=0&web=1';
   var l='/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1'+(t?('&bdstoken='+encodeURIComponent(t)):'');
-  function one(){
-    return Promise.all([
-      fetch(q,{credentials:'include'}).then(function(r){return r.text();}).catch(function(e){return 'QERR:'+e.message;}),
-      fetch(l,{credentials:'include'}).then(function(r){return r.text();}).catch(function(e){return 'LERR:'+e.message;})
-    ]);
-  }
-  function delay(){ return new Promise(function(res){setTimeout(res,1500);}); }
-  return one().catch(function(){ return delay().then(one); }).then(function(a){
-    return t+'||'+String(a[0]==null?'':a[0]).slice(0,200)+'||'+String(a[1]==null?'':a[1]).slice(0,150)+'||'+keys;
-  });
+  function tx(u){ return fetch(u,{credentials:'include'}).then(function(r){return r.text();}).catch(function(e){return 'ERR:'+e.message;}); }
+  Promise.all([tx(q),tx(l)]).then(function(a){
+    window.__gezi_probe = t+'||'+String(a[0]==null?'':a[0]).slice(0,200)+'||'+String(a[1]==null?'':a[1]).slice(0,150)+'||'+keys;
+  }).catch(function(e){ window.__gezi_probe = t+'||ERR:'+((e&&e.message)||e)+'||||'+keys; });
+  return 'started';
 })()";
+
+    // Phase2：同步返回字符串结果（任何 WebView 都能取到）
+    const string BaiduProbePhase2Js = @"(function(){ return (typeof window.__gezi_probe==='string') ? window.__gezi_probe : 'PENDING'; })()";
 
     // —— 阿里：扫 sessionStorage/localStorage 已知键 + 所有含 token 的键，优先 refresh_token ——
     const string AliyunScript = @"

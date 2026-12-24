@@ -59,7 +59,9 @@ public static class ApiServer
                     var (ok, _) = await p.ValidateAsync(cts.Token).ConfigureAwait(false);
                     var err = p.LastError ?? "";
                     if (ok) { AccountStore.MarkAlive(k); LogStore.I("登录态复核[" + k + "]: 有效"); }
-                    else if (err.Contains("未登录") || err.Contains("无效") || err.Contains("过期") || err.Contains("失效") || err.Contains("401"))
+                    else if (err.Contains("未登录") || err.Contains("无效") || err.Contains("过期") || err.Contains("失效") || err.Contains("401")
+                        || err.Contains("invalid") || err.Contains("Invalid") || err.Contains("Expired") || err.Contains("expired")
+                        || err.Contains("unauthenticated") || err.Contains("认证失败"))
                     { AccountStore.MarkDead(k); LogStore.I("登录态复核[" + k + "]: 已失效(" + err + ")"); }
                     else LogStore.I("登录态复核[" + k + "]: 结果存疑(" + err + ")，保持已登录");
                 }
