@@ -402,6 +402,7 @@ public sealed class BaiduProvider : IPanProvider
 
             if (uk.Length == 0 || uk == "0") uk = meta.Uk;
             var result = new List<DownloadLink>();
+            await FetchTplConfigAsync(shareRef, meta, cancel);
             foreach (var f in files)
             {
                 if (f.IsDir) continue;
@@ -426,6 +427,41 @@ public sealed class BaiduProvider : IPanProvider
             return result;
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>新版分享页 sign/timestamp 不在页面运行时里，由 tplconfig 接口下发（9019=缺 STOKEN，先 verify 再试一次）。</summary>
+    async Task FetchTplConfigAsync(PanShareRef share, PageMeta meta, CancellationToken ct)
+    {
+        if (meta.Sign.Length > 0 && meta.Timestamp.Length > 0) return;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                var url = "https://pan.baidu.com/share/tplconfig?shareid=" + Uri.EscapeDataString(share.ShareId)
+                    + "&fields=" + Uri.EscapeDataString("[\"sign\",\"timestamp\"]")
+                    + "&channel=chunlei&clienttype=0&web=1";
+                using var req = Req(HttpMethod.Get, url, ShareCookie());
+                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + share.ShareId);
+                req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+                using var resp = await _api.SendAsync(req, ct);
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                var errno = ReadErrno(body);
+                if (errno == 9019 && attempt == 0) { await VerifyAsync(share, ct); continue; }
+                if (errno == 0)
+                {
+                    using var d = JsonDocument.Parse(body);
+                    var root = d.RootElement;
+                    var s = JStr(root, "sign"); if (s.Length > 0) meta.Sign = s;
+                    var t = JStr(root, "timestamp"); if (t.Length > 0) meta.Timestamp = t;
+                    LogStore.I("[百度取链] tplconfig sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length);
+                    return;
+                }
+                LogStore.E("[百度取链] tplconfig errno " + errno + (errno == 9019 ? "（缺 STOKEN）" : ""));
+                return;
+            }
+            catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
+            catch (Exception ex) { LogStore.E("[百度取链] tplconfig 失败: " + ex.Message); return; }
+        }
     }
 
     /// <summary>分享页 locals 里的取链参数（登录后 sign/timestamp/bdstoken 才有真实值）。</summary>
