@@ -4,9 +4,9 @@
 > 分享链接解析、免转存直链、多线程下载、断点续传、边下边播、账号管理、深色模式。
 
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
-内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现。
+内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.4.5**（443 个提交）。
 
-当前版本：**v1.3.10**（versionCode 20）
+当前版本：**v1.3.14**（versionCode 24）
 
 ---
 
@@ -35,7 +35,7 @@
 - **网速测速**：账号页各网盘「测速」显示连接延时与吞吐
 - **网络自检**：`/api/netcheck` 对五个网盘域名做 DNS → TCP443 → HTTPS 三段探测，Docker/软路由连不通时一发定位（issue#1 实战验证）
 - **运行日志**：设置页查看 + **一键复制**；百度取链全流程落日志（目录组 / 页参数 / 环节 errno / 耗时），排障不求人
-- **应用内更新**：设置页「检查更新」→ 下载（内置 ghfast.top / gh-proxy.com / mirror.ghproxy.com 反代自动切换 + GitHub 直连，可自定义镜像前缀，专治 GitHub 打不开）→ 拉起系统安装
+- **应用内更新**：设置页「检查更新」→ 下载（内置 ghfast.top / gh-proxy.com / mirror.ghproxy.com 反代自动切换 + GitHub 直连，可自定义镜像前缀，专治 GitHub 打不开）→ 拉起系统安装；下载有**实时进度条**（百分比 + 已下/总量 + 镜像名），卡住有180秒/290秒双重超时兜底，不会无限转圈
   - ⚠️ **检查更新时请先关闭科学上网/代理**：代理出口 IP 常被 GitHub 限流，会看到「检查失败：GitHub API 返回403（网络不通或频率限制）」——关闭代理后即可正常显示；下载阶段的反代链不受影响
 - **登录方式**：Android 应用内 WebView 登录（百度为页面内校验并抓运行时凭证），无头/Docker 版账号页「导Cookie」粘贴导入
 - **下载目录可见**：首页常驻保存路径指示，任务列表显示每个文件的落盘路径，一键复制
@@ -48,7 +48,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.3.10.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.10/GeZiMobile-v1.3.10.apk)（约 33 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.3.14.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.14/GeZiMobile-v1.3.14.apk)（约 36 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
