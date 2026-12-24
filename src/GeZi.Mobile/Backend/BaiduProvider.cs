@@ -433,6 +433,10 @@ public sealed class BaiduProvider : IPanProvider
                         dl = fldl; // 分享页 yunData.file_list 自带 dlink（官方页面同款来源，无需 sign）
                         LogStore.I("[百度取链] file_list dlink 命中 fid=" + f.Fid);
                     }
+                    else if ((dl = await FileMetasAsync(f, cancel)).Length > 0)
+                    {
+                        LogStore.I("[百度取链] filemetas 直链 fid=" + f.Fid);
+                    }
                     else
                     {
                     try
@@ -480,6 +484,38 @@ public sealed class BaiduProvider : IPanProvider
                 var r = DeepGet(it, key);
                 if (r.Length > 0) return r;
             }
+        }
+        return "";
+    }
+
+    /// <summary>官方页面同款换直链：GET /api/filemetas?target=[{fs_id}]&amp;dlink=1 —— 只要 Cookie，无需 sign。
+    /// （页面字幕模块同款调用，实测 data:{target,text,dlink:1}）</summary>
+    async Task<string> FileMetasAsync(PanFileEntry f, CancellationToken ct)
+    {
+        var forms = new[]
+        {
+            "[{\"fs_id\":" + f.Fid + "}]",
+            "[\"" + (f.Token ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]",
+        };
+        foreach (var tgt in forms)
+        {
+            try
+            {
+                var url = "https://pan.baidu.com/api/filemetas?target=" + Uri.EscapeDataString(tgt)
+                        + "&dlink=1&text=1&channel=chunlei&clienttype=0&web=1";
+                using var req = Req(HttpMethod.Get, url, ShareCookie());
+                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+                using var resp = await _api.SendAsync(req, ct);
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                var errno = ReadErrno(body);
+                if (errno != 0) { LogStore.E("[百度取链] filemetas errno " + errno); continue; }
+                using var d = JsonDocument.Parse(body);
+                var dl = DeepGet(d.RootElement, "dlink");
+                if (dl.Length > 0) { LogStore.I("[百度取链] filemetas 命中 dlen=" + dl.Length); return dl; }
+                LogStore.E("[百度取链] filemetas 无 dlink raw=" + body.Substring(0, Math.Min(240, body.Length)));
+            }
+            catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
+            catch (Exception ex) { LogStore.E("[百度取链] filemetas 失败: " + ex.Message); }
         }
         return "";
     }

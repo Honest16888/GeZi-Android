@@ -148,6 +148,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.29 | 2026-12 | 接入官方 /api/filemetas 换 dlink（无需 sign），取链五级链 |
 | v1.3.28 | 2026-12 | dbg 决定性升级：file_list 首项文件名/isdir/dlink 长度/命中数 |
 | v1.3.27 | 2026-12 | 抓 yunData.file_list[].dlink（官方页面同款来源，无需 sign），取链优先直用 |
 | v1.3.26 | 2026-12 | 运行时抓取水合重试（1.5s×3）+ yunData/locals 键名诊断日志 |
