@@ -468,9 +468,25 @@ $('#btnUpdateCheck').onclick = async () => {
 };
 async function doUpdateDownload() {
   const dl = document.getElementById('btnUpdDl'), msg = $('#updateMsg');
+  const bar = document.getElementById('updBar');
   if (!dl) return;
   dl.disabled = true; dl.textContent = '下载中…';
-  toast('开始下载，约30MB，进度见设置→运行日志');
+  if (bar) bar.classList.remove('hidden');
+  toast('开始下载，约30MB');
+  const fmt = n => (n / 1048576).toFixed(1) + 'MB';
+  const timer = setInterval(async () => {
+    try {
+      const p = await api('/api/update/progress');
+      if (!p.active || !bar) return;
+      bar.classList.remove('hidden');
+      const pct = p.total > 0 ? Math.min(100, Math.floor(p.downloaded * 100 / p.total)) : 0;
+      bar.firstElementChild.style.width = (p.total > 0 ? pct : 100) + '%';
+      msg.className = 'info ok';
+      msg.textContent = p.total > 0
+        ? '下载中 ' + pct + '%（' + fmt(p.downloaded) + ' / ' + fmt(p.total) + '）· ' + (p.mirror || '')
+        : '下载中 ' + fmt(p.downloaded) + ' · ' + (p.mirror || '');
+    } catch (e) { }
+  }, 800);
   try {
     const r = await Promise.race([
       post('/api/update/download', { url: _updUrl }),
@@ -483,7 +499,11 @@ async function doUpdateDownload() {
     if (!ir.ok) { msg.className = 'info err'; msg.textContent = ir.error || '安装失败'; toast(ir.error || '安装失败'); }
     else { msg.textContent = '已唤起系统安装界面，请按提示完成更新'; toast('请按系统提示完成安装'); }
   } catch (e) { msg.className = 'info err'; msg.textContent = '更新失败：' + e.message; toast('更新失败：' + e.message); }
-  finally { dl.disabled = false; dl.textContent = '下载更新'; }
+  finally {
+    clearInterval(timer);
+    if (bar) bar.classList.add('hidden');
+    dl.disabled = false; dl.textContent = '下载更新';
+  }
 }
 $('#btnChlog').onclick = () => {
   const hidden = $('#chlog').classList.toggle('hidden');

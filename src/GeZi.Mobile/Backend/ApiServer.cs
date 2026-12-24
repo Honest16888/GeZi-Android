@@ -466,6 +466,7 @@ public static class ApiServer
                 try { using var d2 = JsonDocument.Parse(req.Body); if (d2.RootElement.TryGetProperty("path", out var pe)) f = pe.GetString() ?? ""; } catch { }
                 return (200, Ok(UpdateService.Install(f)), "application/json");
             }
+            if (p == "/api/update/progress" && req.Method == "GET") return (200, Ok(UpdateService.Progress()), "application/json");
             if (p == "/api/agree" && req.Method == "POST") return (200, Agree(), "application/json");
             if (p == "/api/clip" && req.Method == "GET") return (200, ClipRead(), "application/json");
             if (p == "/api/priority" && req.Method == "POST") return (200, Priority(req.Body), "application/json");

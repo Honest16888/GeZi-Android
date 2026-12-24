@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.3.13";
+    public const string Version = "1.3.14";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -100,6 +100,25 @@ public static class UpdateService
 
     static int _busy;
 
+    public sealed class ProgressInfo
+    {
+        public bool active { get; set; }
+        public long downloaded { get; set; }
+        public long total { get; set; }
+        public string mirror { get; set; } = "";
+    }
+
+    static readonly object _progLock = new object();
+    static readonly ProgressInfo _prog = new ProgressInfo();
+
+    public static object Progress()
+    {
+        lock (_progLock)
+        {
+            return new ProgressInfo { active = _prog.active, downloaded = _prog.downloaded, total = _prog.total, mirror = _prog.mirror };
+        }
+    }
+
     /// <summary>按镜像候选链下载 APK：自定义前缀 → 内置反代 ×3 → GitHub 直连，逐个尝试。</summary>
     public static CheckResult Download(string apkUrl, CancellationToken ct)
     {
@@ -138,6 +157,13 @@ public static class UpdateService
                         lastErr = Short(u) + " → HTTP " + (int)resp.StatusCode;
                         continue;
                     }
+                    lock (_progLock)
+                    {
+                        _prog.active = true;
+                        _prog.downloaded = 0;
+                        _prog.total = resp.Content.Headers.ContentLength ?? 0;
+                        _prog.mirror = Short(u);
+                    }
                     using var fs = File.Create(path);
                     using var s = resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
                     var buf = new byte[81920];
@@ -147,6 +173,7 @@ public static class UpdateService
                     {
                         fs.Write(buf, 0, n);
                         total += n;
+                        lock (_progLock) { _prog.downloaded = total; }
                         if (total - lastLog >= 5 * 1024 * 1024)
                         {
                             lastLog = total;
@@ -177,7 +204,11 @@ public static class UpdateService
         {
             return new CheckResult { ok = false, error = ex.GetBaseException().Message };
         }
-        finally { Interlocked.Exchange(ref _busy, 0); }
+        finally
+        {
+            Interlocked.Exchange(ref _busy, 0);
+            lock (_progLock) { _prog.active = false; }
+        }
     }
 
     static string Short(string u)
