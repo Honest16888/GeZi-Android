@@ -328,7 +328,7 @@ public class LoginActivity : Activity
                     token = parts[0];
                     for (int i = 1; i < parts.Length; i++)
                     {
-                        var em = System.Text.RegularExpressions.Regex.Match(parts[i], @" ""errno""\s*:\s*(-?\d+)");
+                        var em = System.Text.RegularExpressions.Regex.Match(parts[i], @"""errno""\s*:\s*(-?\d+)");
                         if (em.Success) { errno = int.Parse(em.Groups[1].Value); break; }
                     }
                     if (errno == -999 && parts.Length > 1 && parts[1].TrimStart().StartsWith("<")) errno = -996;
@@ -345,7 +345,7 @@ public class LoginActivity : Activity
                     else if (s.Length == 0 || s.StartsWith("<")) errno = -996;
                     else
                     {
-                        var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
+                        var em = System.Text.RegularExpressions.Regex.Match(s, @"""errno""\s*:\s*(-?\d+)");
                         if (em.Success) errno = int.Parse(em.Groups[1].Value);
                     }
                 }
