@@ -148,6 +148,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.23 | 2026-12 | 修复列直链 dir errno2（分享根在路径中段）：后缀逐级截断重试，命中取 dlink（自带签名） |
 | v1.3.22 | 2026-12 | tplconfig DeepGet 递归解析 + raw 响应日志；VerifyAsync 超时友好文案 |
 | v1.3.21 | 2026-12 | tplconfig 参数形态修正（shareid 传码报 -12 → shorturl / 数字id+uk 两形态重试，带 pwd） |
 | v1.3.20 | 2026-12 | 取链新增 tplconfig 接口拿 sign/timestamp（新版分享页不再放页面运行时） |

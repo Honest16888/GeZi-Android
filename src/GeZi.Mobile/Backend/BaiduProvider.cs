@@ -342,7 +342,14 @@ public sealed class BaiduProvider : IPanProvider
                 var need = wanted[parent];
                 // 先 root=1（子夹分享的基目录等于根，dir=基目录 会 errno2），找不到再试 dir=父目录
                 var variants = new List<string> { "" };
-                if (parent.Length > 0) variants.Add(parent);
+                if (parent.Length > 0)
+                {
+                    // 分享根可能在路径中段：share/list 的 dir 要的是「分享内相对路径」，
+                    // 绝对路径会 errno2 —— 按后缀逐级截断重试（root → 完整 → 去前缀1段 → 去2段…）
+                    var segs = parent.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                    for (int k = 0; k < segs.Length; k++)
+                        variants.Add("/" + string.Join("/", segs.Skip(k)));
+                }
                 foreach (var dir in variants)
                 {
                     int page = 1;
