@@ -593,7 +593,12 @@ public sealed class BaiduProvider : IPanProvider
     var fl=(window.yunData&&window.yunData.file_list)||null;
     o.fl={};
     if(fl&&fl.length){ for(var i=0;i<fl.length;i++){ var e=fl[i]; if(e&&e.fs_id!=null&&e.dlink) o.fl[String(e.fs_id)]=e.dlink; } }
-    o.dbg = 'yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none') + ' | loc:' + (window.locals ? Object.keys(window.locals).slice(0,15).join(',') : 'none') + ' | fl:' + (fl?fl.length:'none') + ' | fl0:' + (fl&&fl[0]?Object.keys(fl[0]).join(','):'-');
+    var flhit=0; if(fl){ for(var k=0;k<fl.length;k++){ if(fl[k]&&fl[k].dlink) flhit++; } }
+    o.dbg = 'fl:' + (fl?fl.length:'none') + ' hit:' + flhit
+      + ' | fl0fn:' + (fl&&fl[0]?(fl[0].server_filename||'-'):'-')
+      + ' isdir:' + (fl&&fl[0]?fl[0].isdir:'-')
+      + ' dlen:' + (fl&&fl[0]&&fl[0].dlink?String(fl[0].dlink).length:0)
+      + ' | yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none');
   }catch(e){ o.dbg = 'err:' + e.message; }
   return o;
 })()";
