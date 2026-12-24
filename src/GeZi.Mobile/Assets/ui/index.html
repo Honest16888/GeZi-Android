@@ -98,6 +98,7 @@
   <div class="card">
     <h3>📜 更新日志 <button id="btnChlog" class="small">展开</button></h3>
     <div id="chlog" class="hidden">
+    <div class="cl"><b>v1.3.27</b> · dbg 实锤 sign 不在页面(yunData 键仅9个无 sign)——改抓 yunData.file_list[].dlink(官方页面同款下载来源,自带签名),fs_id→dlink 映射存 meta,取链优先直用,api/download 只作兜底。</div>
     <div class="cl"><b>v1.3.26</b> · 运行时抓取水合重试:sign 未取到时1.5秒×3次重Eval(等页面数据写入)+dbg 诊断(yunData/locals 键名清单落日志,直接看到 sign 键是否存在)。</div>
     <div class="cl"><b>v1.3.25</b> · 分享页改用桌面 UA:移动 UA 百度只发6KB空壳 SPA(无 sign/timestamp),桌面 UA 才有16KB经典页含 window.yunData 内联参数(you-get 同款解析路径)——PanWv 与静态抓取双路生效。</div>
     <div class="cl"><b>v1.3.24</b> · 修复数字字段解析:fs_id/uk/sign/timestamp 在 JSON 里是数字,JStr 只读字符串全取空——fs_id 空导致 dlink 永远匹配不上(剩余未取=1)、uk 空导致 sharedownload 8001;全部改 DeepGet(数字字符串都取)+列表首项字段落日志。</div>
@@ -138,7 +139,7 @@
   </div>
   <div class="card about">
     <h3>关于 / 开源声明</h3>
-    <p>版本 1.3.26 · 本应用完全离线本地运行,数据不上传。</p>
+    <p>版本 1.3.27 · 本应用完全离线本地运行,数据不上传。</p>
     <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有。</p>
     <p>请仅下载你有权保存的内容,因使用产生的后果由使用者自行承担;本应用与各网盘官方无关联。</p>
     <p class="pv"><a href="#" id="btnPrivacy2" style="text-align:left">查看完整隐私政策 →</a></p>

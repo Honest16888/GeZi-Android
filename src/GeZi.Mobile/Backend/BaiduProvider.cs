@@ -428,6 +428,13 @@ public sealed class BaiduProvider : IPanProvider
                 if (f.IsDir) continue;
                 if (!dlinks.TryGetValue(f.Fid, out var dl) || dl.Length == 0)
                 {
+                    if (meta.FileLinks.TryGetValue(f.Fid, out var fldl) && fldl.Length > 0)
+                    {
+                        dl = fldl; // 分享页 yunData.file_list 自带 dlink（官方页面同款来源，无需 sign）
+                        LogStore.I("[百度取链] file_list dlink 命中 fid=" + f.Fid);
+                    }
+                    else
+                    {
                     try
                     {
                         dl = await ApiDownloadAsync(f, uk, meta, cancel); // 回退 api/download（sign/timestamp/bdstoken）
@@ -438,6 +445,7 @@ public sealed class BaiduProvider : IPanProvider
                         try { dl = await SharedownloadAsync(f, uk, shareRef.ShareId, meta, cancel); } // 网页端现用接口
                         catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
                         catch (Exception ex2) { throw new Exception(ex1.Message + " → " + ex2.Message); }
+                    }
                     }
                 }
                 var final = await ResolveAsync(dl, cancel);
@@ -538,6 +546,7 @@ public sealed class BaiduProvider : IPanProvider
         public string Bdstoken = "";
         public string Uk = "";
         public string ShareId = "";
+        public System.Collections.Generic.Dictionary<string, string> FileLinks = new();
     }
 
     readonly Dictionary<string, PageMeta> _metaCache = new();
@@ -580,7 +589,12 @@ public sealed class BaiduProvider : IPanProvider
   if(!o.tok){
     try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){o.tok=window[k];break;} } }catch(e){}
   }
-  try{ o.dbg = 'yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none') + ' | loc:' + (window.locals ? Object.keys(window.locals).slice(0,15).join(',') : 'none'); }catch(e){ o.dbg = 'err'; }
+  try{
+    var fl=(window.yunData&&window.yunData.file_list)||null;
+    o.fl={};
+    if(fl&&fl.length){ for(var i=0;i<fl.length;i++){ var e=fl[i]; if(e&&e.fs_id!=null&&e.dlink) o.fl[String(e.fs_id)]=e.dlink; } }
+    o.dbg = 'yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none') + ' | loc:' + (window.locals ? Object.keys(window.locals).slice(0,15).join(',') : 'none') + ' | fl:' + (fl?fl.length:'none') + ' | fl0:' + (fl&&fl[0]?Object.keys(fl[0]).join(','):'-');
+  }catch(e){ o.dbg = 'err:' + e.message; }
   return o;
 })()";
 
@@ -610,6 +624,11 @@ public sealed class BaiduProvider : IPanProvider
                         var tk = g("tok"); if (tk.Length > 0) meta.Bdstoken = tk;
                         var ukv = g("uk"); if (ukv.Length > 0 && ukv != "0") meta.Uk = ukv;
                         var sidv = g("sid"); if (sidv.Length > 0) meta.ShareId = sidv;
+                        if (root.TryGetProperty("fl", out var flo) && flo.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (var pp in flo.EnumerateObject())
+                                if (pp.Value.ValueKind == JsonValueKind.String) meta.FileLinks[pp.Name] = pp.Value.GetString() ?? "";
+                        }
                         if (tries == 2 || meta.Sign.Length > 0)
                             LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length
                                 + " dbg=" + g("dbg"));
