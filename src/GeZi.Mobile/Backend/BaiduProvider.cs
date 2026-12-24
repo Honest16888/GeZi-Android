@@ -580,6 +580,7 @@ public sealed class BaiduProvider : IPanProvider
   if(!o.tok){
     try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){o.tok=window[k];break;} } }catch(e){}
   }
+  try{ o.dbg = 'yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none') + ' | loc:' + (window.locals ? Object.keys(window.locals).slice(0,15).join(',') : 'none'); }catch(e){ o.dbg = 'err'; }
   return o;
 })()";
 
@@ -596,9 +597,11 @@ public sealed class BaiduProvider : IPanProvider
                 var page = "https://pan.baidu.com/s/1" + s.ShareId + (string.IsNullOrEmpty(s.Passcode) ? "" : "?pwd=" + Uri.EscapeDataString(s.Passcode));
                 if (await PanWv.LoadAndWaitAsync(page, "https://pan.baidu.com/s/1", 12000))
                 {
-                    var j = await PanWv.EvalAsync(ScrapeJs, 6000);
-                    if (!string.IsNullOrEmpty(j) && j != "null")
+                    for (int tries = 0; tries < 3 && meta.Sign.Length == 0; tries++)
                     {
+                        if (tries > 0) await Task.Delay(1500);
+                        var j = await PanWv.EvalAsync(ScrapeJs, 6000);
+                        if (string.IsNullOrEmpty(j) || j == "null") continue;
                         using var d = JsonDocument.Parse(j);
                         var root = d.RootElement;
                         Func<string, string> g = k => root.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
@@ -607,7 +610,9 @@ public sealed class BaiduProvider : IPanProvider
                         var tk = g("tok"); if (tk.Length > 0) meta.Bdstoken = tk;
                         var ukv = g("uk"); if (ukv.Length > 0 && ukv != "0") meta.Uk = ukv;
                         var sidv = g("sid"); if (sidv.Length > 0) meta.ShareId = sidv;
-                        LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length);
+                        if (tries == 2 || meta.Sign.Length > 0)
+                            LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length
+                                + " dbg=" + g("dbg"));
                     }
                 }
             }
