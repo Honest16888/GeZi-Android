@@ -385,15 +385,25 @@ public sealed class BaiduProvider : IPanProvider
                         using (doc)
                         {
                             var root = doc.RootElement;
-                            if (uk.Length == 0) uk = JStr(root, "uk");
-                            if (meta.Sign.Length == 0) meta.Sign = JStr(root, "sign");
-                            if (meta.Timestamp.Length == 0) meta.Timestamp = JStr(root, "timestamp");
+                            if (uk.Length == 0) uk = DeepGet(root, "uk");
+                            if (meta.Sign.Length == 0) meta.Sign = DeepGet(root, "sign");
+                            if (meta.Timestamp.Length == 0) meta.Timestamp = DeepGet(root, "timestamp");
                             if (root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)
                             {
                                 foreach (var it in arr.EnumerateArray())
                                 {
                                     items++;
-                                    var fid = JStr(it, "fs_id");
+                                    if (items == 1)
+                                    {
+                                        try
+                                        {
+                                            var names = new List<string>();
+                                            foreach (var pp in it.EnumerateObject()) names.Add(pp.Name);
+                                            LogStore.I("[百度取链] 列表首项字段: " + string.Join(",", names));
+                                        }
+                                        catch { }
+                                    }
+                                    var fid = DeepGet(it, "fs_id");
                                     if (it.TryGetProperty("dlink", out var dl))
                                     {
                                         var v = dl.ValueKind == JsonValueKind.String ? dl.GetString() ?? "" : "";
