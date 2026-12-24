@@ -472,7 +472,10 @@ async function doUpdateDownload() {
   dl.disabled = true; dl.textContent = '下载中…';
   toast('开始下载，约30MB，进度见设置→运行日志');
   try {
-    const r = await post('/api/update/download', { url: _updUrl });
+    const r = await Promise.race([
+      post('/api/update/download', { url: _updUrl }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('下载超时(近5分钟)，可查看设置→运行日志进度或稍后重试')), 290000)),
+    ]);
     if (!r.ok) throw new Error(r.error || '下载失败');
     msg.className = 'info ok';
     msg.textContent = (r.usedMirror ? '下载完成（经反代）' : '下载完成（GitHub 直连）') + '，正在唤起安装…';

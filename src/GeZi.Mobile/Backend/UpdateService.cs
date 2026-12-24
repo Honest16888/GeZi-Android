@@ -8,11 +8,11 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.3.12";
+    public const string Version = "1.3.13";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-    static readonly HttpClient _dlHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = true });
+    static readonly HttpClient _dlHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = true }) { Timeout = TimeSpan.FromSeconds(200) };
 
     static readonly string[] Mirrors =
     {
@@ -98,9 +98,13 @@ public static class UpdateService
         }
     }
 
+    static int _busy;
+
     /// <summary>按镜像候选链下载 APK：自定义前缀 → 内置反代 ×3 → GitHub 直连，逐个尝试。</summary>
     public static CheckResult Download(string apkUrl, CancellationToken ct)
     {
+        if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            return new CheckResult { ok = false, error = "已有下载正在进行，请稍后再试" };
         try
         {
             if (string.IsNullOrEmpty(apkUrl))
@@ -139,9 +143,8 @@ public static class UpdateService
                     var buf = new byte[81920];
                     long total = 0, lastLog = 0;
                     int n;
-                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    while ((n = s.ReadAsync(buf, 0, buf.Length, cts.Token).GetAwaiter().GetResult()) > 0)
                     {
-                        if (ct.IsCancellationRequested) throw new OperationCanceledException();
                         fs.Write(buf, 0, n);
                         total += n;
                         if (total - lastLog >= 5 * 1024 * 1024)
@@ -174,6 +177,7 @@ public static class UpdateService
         {
             return new CheckResult { ok = false, error = ex.GetBaseException().Message };
         }
+        finally { Interlocked.Exchange(ref _busy, 0); }
     }
 
     static string Short(string u)
