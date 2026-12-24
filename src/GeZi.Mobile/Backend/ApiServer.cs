@@ -453,6 +453,19 @@ public static class ApiServer
             if (p == "/api/tlprobe" && req.Method == "GET") return (200, TlsProbe(), "application/json");
             if (p == "/api/speedtest" && req.Method == "POST") return (200, SpeedTest(req.Body), "application/json");
             if (p == "/api/netcheck" && req.Method == "GET") return (200, NetCheck(), "application/json");
+            if (p == "/api/update/check" && req.Method == "GET") return (200, Ok(UpdateService.Check()), "application/json");
+            if (p == "/api/update/download" && req.Method == "POST")
+            {
+                var u = "";
+                try { using var d1 = JsonDocument.Parse(req.Body); if (d1.RootElement.TryGetProperty("url", out var ue)) u = ue.GetString() ?? ""; } catch { }
+                return (200, Ok(UpdateService.Download(u, new CancellationTokenSource(300000).Token)), "application/json");
+            }
+            if (p == "/api/update/install" && req.Method == "POST")
+            {
+                var f = "";
+                try { using var d2 = JsonDocument.Parse(req.Body); if (d2.RootElement.TryGetProperty("path", out var pe)) f = pe.GetString() ?? ""; } catch { }
+                return (200, Ok(UpdateService.Install(f)), "application/json");
+            }
             if (p == "/api/agree" && req.Method == "POST") return (200, Agree(), "application/json");
             if (p == "/api/clip" && req.Method == "GET") return (200, ClipRead(), "application/json");
             if (p == "/api/priority" && req.Method == "POST") return (200, Priority(req.Body), "application/json");
@@ -499,7 +512,7 @@ public static class ApiServer
 #else
             platform = "headless",
 #endif
-            version = "1.3.10",
+            version = UpdateService.Version,
         };
     }
 

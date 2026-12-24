@@ -421,6 +421,7 @@ async function loadSettings() {
     $('#setX').value = s.threadsXunlei || 16;
     $('#setB').value = s.threadsBaidu || 16;
     $('#setStrict').checked = !!s.strictVerify;
+    $('#setMirror').value = s.updateMirror || '';
   } catch (e) { }
 }
 $('#btnSaveSet').onclick = async () => {
@@ -434,6 +435,7 @@ $('#btnSaveSet').onclick = async () => {
       threadsXunlei: +$('#setX').value || 16,
       threadsBaidu: +$('#setB').value || 16,
       strictVerify: $('#setStrict').checked,
+      updateMirror: $('#setMirror').value.trim(),
     });
     $('#setMsg').className = 'info ok';
     $('#setMsg').textContent = '已保存（新任务生效）';
@@ -442,6 +444,47 @@ $('#btnSaveSet').onclick = async () => {
     $('#setMsg').className = 'info err';
     $('#setMsg').textContent = e.message;
   }
+};
+let _updUrl = '';
+$('#btnUpdateCheck').onclick = async () => {
+  const b = $('#btnUpdateCheck'), msg = $('#updateMsg');
+  const old = b.textContent;
+  b.disabled = true; b.textContent = '检查中…';
+  try {
+    const r = await api('/api/update/check');
+    if (!r.ok) throw new Error(r.error || '检查失败');
+    if (!r.hasUpdate) { msg.className = 'info ok'; msg.textContent = '已是最新（v' + r.current + '）'; toast('已是最新版本'); return; }
+    _updUrl = r.apkUrl || '';
+    msg.className = 'info ok';
+    msg.textContent = '发现新版本 ' + r.latest + '（当前 v' + r.current + '），点「下载更新」';
+    if (!document.getElementById('btnUpdDl')) {
+      const dl = document.createElement('button');
+      dl.id = 'btnUpdDl'; dl.className = 'primary'; dl.textContent = '下载更新';
+      msg.after(dl);
+      dl.onclick = doUpdateDownload;
+    }
+  } catch (e) { msg.className = 'info err'; msg.textContent = '检查失败：' + e.message; }
+  finally { b.disabled = false; b.textContent = old; }
+};
+async function doUpdateDownload() {
+  const dl = document.getElementById('btnUpdDl'), msg = $('#updateMsg');
+  if (!dl) return;
+  dl.disabled = true; dl.textContent = '下载中…';
+  toast('开始下载，约30MB，进度见设置→运行日志');
+  try {
+    const r = await post('/api/update/download', { url: _updUrl });
+    if (!r.ok) throw new Error(r.error || '下载失败');
+    msg.className = 'info ok';
+    msg.textContent = (r.usedMirror ? '下载完成（经反代）' : '下载完成（GitHub 直连）') + '，正在唤起安装…';
+    const ir = await post('/api/update/install', { path: r.apkPath });
+    if (!ir.ok) { msg.className = 'info err'; msg.textContent = ir.error || '安装失败'; toast(ir.error || '安装失败'); }
+    else { msg.textContent = '已唤起系统安装界面，请按提示完成更新'; toast('请按系统提示完成安装'); }
+  } catch (e) { msg.className = 'info err'; msg.textContent = '更新失败：' + e.message; toast('更新失败：' + e.message); }
+  finally { dl.disabled = false; dl.textContent = '下载更新'; }
+}
+$('#btnChlog').onclick = () => {
+  const hidden = $('#chlog').classList.toggle('hidden');
+  $('#btnChlog').textContent = hidden ? '展开' : '收起';
 };
 async function loadLog() {
   try {

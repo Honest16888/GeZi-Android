@@ -13,6 +13,7 @@ public class AppSettings
     public int ThreadsAliyun { get; set; } = 32;
     public int ThreadsXunlei { get; set; } = 16;
     public int ThreadsBaidu { get; set; } = 16;
+    public string UpdateMirror { get; set; } = "";
 }
 
 public static class SettingsStore
