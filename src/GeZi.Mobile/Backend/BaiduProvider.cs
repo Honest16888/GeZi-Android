@@ -459,6 +459,18 @@ public sealed class BaiduProvider : IPanProvider
     if(!o.uk && x.uk && x.uk!=='0') o.uk=String(x.uk);
     if(!o.sid && x.shareid) o.sid=String(x.shareid);
   }
+  if(!o.tok){
+    try{
+      var ss=document.getElementsByTagName('script');
+      for(var j=0;j<ss.length&&!o.tok;j++){
+        var m=(ss[j].textContent||'').match(/bdstoken[^A-Za-z0-9]{1,6}([A-Za-z0-9_-]{16,})/);
+        if(m) o.tok=m[1];
+      }
+    }catch(e){}
+  }
+  if(!o.tok){
+    try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){o.tok=window[k];break;} } }catch(e){}
+  }
   return JSON.stringify(o);
 })()";
 

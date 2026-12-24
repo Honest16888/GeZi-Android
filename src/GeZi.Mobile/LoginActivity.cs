@@ -312,16 +312,34 @@ public class LoginActivity : Activity
                 var token = "";
                 var errno = -999;
                 var s = raw ?? "";
-                if (s.StartsWith("\""))
+                if (s.Length == 0 || s == "null" || s == "undefined")
                 {
-                    try { s = System.Text.Json.JsonSerializer.Deserialize<string>(s) ?? ""; }
-                    catch { s = s.Trim('"'); }
+                    errno = -998;
                 }
-                var bar = s.IndexOf('|');
-                if (bar > 0) { token = s.Substring(0, bar); s = s.Substring(bar + 1); }
-                var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
-                if (em.Success) errno = int.Parse(em.Groups[1].Value);
-                LogStore.I("百度页面内校验 errno=" + errno + " tok=" + token.Length);
+                else
+                {
+                    if (s.StartsWith("\""))
+                    {
+                        try { s = System.Text.Json.JsonSerializer.Deserialize<string>(s) ?? ""; }
+                        catch { s = s.Trim('"'); }
+                    }
+                    var bar = s.IndexOf('|');
+                    if (bar >= 0)
+                    {
+                        if (bar > 0) token = s.Substring(0, bar);
+                        s = s.Substring(bar + 1);
+                    }
+                    if (s.StartsWith("REJECT:")) errno = -997;
+                    else if (s.Length == 0 || s.StartsWith("<")) errno = -996;
+                    else
+                    {
+                        var em = System.Text.RegularExpressions.Regex.Match(s, @" ""errno""\s*:\s*(-?\d+)");
+                        if (em.Success) errno = int.Parse(em.Groups[1].Value);
+                    }
+                }
+                var rawHead = (raw ?? "null").Replace("\r", " ").Replace("\n", " ");
+                if (rawHead.Length > 160) rawHead = rawHead.Substring(0, 160);
+                LogStore.I("百度页面内校验 errno=" + errno + " tok=" + token.Length + " raw=" + rawHead);
                 var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
                 rec.BaiduCookie = ck;
                 rec.BaiduUa = ua;
@@ -334,7 +352,12 @@ public class LoginActivity : Activity
                 }
                 else
                 {
-                    Toast.MakeText(this, "页面内校验 errno " + errno + "，已保存 Cookie，可直接返回试下载", ToastLength.Long).Show();
+                    string why;
+                    if (errno == -998) why = "页面无响应";
+                    else if (errno == -997) why = "接口被拒绝(会话未生效)";
+                    else if (errno == -996) why = "返回了登录页(会话未生效)";
+                    else why = "errno " + errno;
+                    Toast.MakeText(this, "页面内校验失败：" + why + "，已保存 Cookie；请重新登录，或稍后到设置→运行日志查看 raw 详情", ToastLength.Long).Show();
                 }
                 Finish();
             }
@@ -492,8 +515,13 @@ public class LoginActivity : Activity
     const string BaiduProbeJs = @"(function(){
   var t='';
   try{ t=(window.locals&&window.locals.bdstoken)||(window.yunData&&window.yunData.bdstoken)||''; }catch(e){}
+  if(!t){ try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){t=window[k];break;} } }catch(e){} }
   var u='/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1'+(t?('&bdstoken='+encodeURIComponent(t)):'');
-  return fetch(u,{credentials:'include'}).then(function(r){return r.text()}).then(function(x){return t+'|'+x.slice(0,200)});
+  function one(){ return fetch(u,{credentials:'include'}).then(function(r){return r.text()}); }
+  function delay(){ return new Promise(function(res){setTimeout(res,1500);}); }
+  return one().catch(function(){ return delay().then(one); })
+    .catch(function(e){ return 'REJECT:'+(e&&e.message?e.message:e); })
+    .then(function(x){ return t+'|'+String(x==null?'':x).slice(0,300); });
 })()";
 
     // —— 阿里：扫 sessionStorage/localStorage 已知键 + 所有含 token 的键，优先 refresh_token ——
