@@ -148,6 +148,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.22 | 2026-12 | tplconfig DeepGet 递归解析 + raw 响应日志；VerifyAsync 超时友好文案 |
 | v1.3.21 | 2026-12 | tplconfig 参数形态修正（shareid 传码报 -12 → shorturl / 数字id+uk 两形态重试，带 pwd） |
 | v1.3.20 | 2026-12 | 取链新增 tplconfig 接口拿 sign/timestamp（新版分享页不再放页面运行时） |
 | v1.3.19 | 2026-12 | 修复取链运行时抓取类型错（ScrapeJs 返回对象而非字符串）；取链超时友好文案 |

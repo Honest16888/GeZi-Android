@@ -351,7 +351,10 @@ public sealed class BaiduProvider : IPanProvider
                         JsonDocument doc = null;
                         for (int attempt = 0; attempt < 2 && doc == null; attempt++)
                         {
-                            if (!await VerifyAsync(shareRef, cancel)) throw new Exception("准备下载(verify)：" + LastError);
+                            bool vok;
+                            try { vok = await VerifyAsync(shareRef, cancel); }
+                            catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
+                            if (!vok) throw new Exception("准备下载(verify)：" + LastError);
                             var url = $"https://pan.baidu.com/share/list?shorturl={Uri.EscapeDataString(shareRef.ShareId)}&page={page}&num=100&dlink=1&channel=chunlei&clienttype=0&web=1";
                             if (dir.Length == 0) url += "&root=1";
                             else url += "&dir=" + Uri.EscapeDataString(dir);
@@ -429,6 +432,33 @@ public sealed class BaiduProvider : IPanProvider
         finally { _gate.Release(); }
     }
 
+    /// <summary>在 JSON 里递归找第一个指定键（任意嵌套；值为字符串或数字都取）。</summary>
+    static string DeepGet(JsonElement el, string key)
+    {
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in el.EnumerateObject())
+            {
+                if (string.Equals(p.Name, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (p.Value.ValueKind == JsonValueKind.String) return p.Value.GetString() ?? "";
+                    if (p.Value.ValueKind == JsonValueKind.Number) return p.Value.GetRawText();
+                }
+                var r = DeepGet(p.Value, key);
+                if (r.Length > 0) return r;
+            }
+        }
+        else if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var it in el.EnumerateArray())
+            {
+                var r = DeepGet(it, key);
+                if (r.Length > 0) return r;
+            }
+        }
+        return "";
+    }
+
     /// <summary>新版分享页 sign/timestamp 不在页面运行时里，由 tplconfig 接口下发。
     /// 实测：shareid 传分享码 post-auth 报 -12 —— 按参数形态依次重试（短码 shorturl / 数字 id + uk，带 pwd）。</summary>
     async Task FetchTplConfigAsync(PanShareRef share, string uk, PageMeta meta, CancellationToken ct)
@@ -462,9 +492,14 @@ public sealed class BaiduProvider : IPanProvider
                     {
                         using var d = JsonDocument.Parse(body);
                         var root = d.RootElement;
-                        var s = JStr(root, "sign"); if (s.Length > 0) meta.Sign = s;
-                        var t = JStr(root, "timestamp"); if (t.Length > 0) meta.Timestamp = t;
-                        LogStore.I("[百度取链] tplconfig(" + name + ") sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length);
+                        if (meta.Sign.Length == 0) { var s = DeepGet(root, "sign"); if (s.Length > 0) meta.Sign = s; }
+                        if (meta.Timestamp.Length == 0)
+                        {
+                            var t = DeepGet(root, "timestamp"); if (t.Length == 0) t = DeepGet(root, "ts");
+                            if (t.Length > 0) meta.Timestamp = t;
+                        }
+                        LogStore.I("[百度取链] tplconfig(" + name + ") sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length
+                            + " raw=" + body.Substring(0, Math.Min(400, body.Length)));
                         if (meta.Sign.Length > 0 && meta.Timestamp.Length > 0) return;
                     }
                     lastErr = name + " errno " + errno;
