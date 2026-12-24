@@ -316,13 +316,19 @@ public class LoginActivity : Activity
                 {
                     errno = -998;
                 }
+                else if (s.Contains("||"))
+                {
+                    var parts = s.Split(new[] { "||" }, StringSplitOptions.None);
+                    token = parts[0];
+                    for (int i = 1; i < parts.Length; i++)
+                    {
+                        var em = System.Text.RegularExpressions.Regex.Match(parts[i], @" ""errno""\s*:\s*(-?\d+)");
+                        if (em.Success) { errno = int.Parse(em.Groups[1].Value); break; }
+                    }
+                    if (errno == -999 && parts.Length > 1 && parts[1].TrimStart().StartsWith("<")) errno = -996;
+                }
                 else
                 {
-                    if (s.StartsWith("\""))
-                    {
-                        try { s = System.Text.Json.JsonSerializer.Deserialize<string>(s) ?? ""; }
-                        catch { s = s.Trim('"'); }
-                    }
                     var bar = s.IndexOf('|');
                     if (bar >= 0)
                     {
@@ -338,7 +344,7 @@ public class LoginActivity : Activity
                     }
                 }
                 var rawHead = (raw ?? "null").Replace("\r", " ").Replace("\n", " ");
-                if (rawHead.Length > 160) rawHead = rawHead.Substring(0, 160);
+                if (rawHead.Length > 300) rawHead = rawHead.Substring(0, 300);
                 LogStore.I("百度页面内校验 errno=" + errno + " tok=" + token.Length + " raw=" + rawHead);
                 var rec = AccountStore.Get(ExtraPan.Baidu) ?? new AccountRecord();
                 rec.BaiduCookie = ck;
@@ -356,6 +362,7 @@ public class LoginActivity : Activity
                     if (errno == -998) why = "页面无响应";
                     else if (errno == -997) why = "接口被拒绝(会话未生效)";
                     else if (errno == -996) why = "返回了登录页(会话未生效)";
+                    else if (errno == -6) why = "会话未登录(Cookie无效或过期)";
                     else why = "errno " + errno;
                     Toast.MakeText(this, "页面内校验失败：" + why + "，已保存 Cookie；请重新登录，或稍后到设置→运行日志查看 raw 详情", ToastLength.Long).Show();
                 }
@@ -516,12 +523,20 @@ public class LoginActivity : Activity
   var t='';
   try{ t=(window.locals&&window.locals.bdstoken)||(window.yunData&&window.yunData.bdstoken)||''; }catch(e){}
   if(!t){ try{ for(var k in window){ if(k.toLowerCase().indexOf('bdstoken')>=0&&typeof window[k]==='string'&&window[k].length>8){t=window[k];break;} } }catch(e){} }
-  var u='/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1'+(t?('&bdstoken='+encodeURIComponent(t)):'');
-  function one(){ return fetch(u,{credentials:'include'}).then(function(r){return r.text()}); }
+  var keys='';
+  try{ keys=Object.keys(window).filter(function(k){return /bdstoken|csrf|token/i.test(k)}).slice(0,15).join(','); }catch(e){}
+  var q='https://pan.baidu.com/api/quota?app_id=250528&channel=chunlei&clienttype=0&web=1';
+  var l='/api/list?dir=%2F&order=time&desc=1&start=0&limit=1&app_id=250528&channel=chunlei&clienttype=0&web=1'+(t?('&bdstoken='+encodeURIComponent(t)):'');
+  function one(){
+    return Promise.all([
+      fetch(q,{credentials:'include'}).then(function(r){return r.text();}).catch(function(e){return 'QERR:'+e.message;}),
+      fetch(l,{credentials:'include'}).then(function(r){return r.text();}).catch(function(e){return 'LERR:'+e.message;})
+    ]);
+  }
   function delay(){ return new Promise(function(res){setTimeout(res,1500);}); }
-  return one().catch(function(){ return delay().then(one); })
-    .catch(function(e){ return 'REJECT:'+(e&&e.message?e.message:e); })
-    .then(function(x){ return t+'|'+String(x==null?'':x).slice(0,300); });
+  return one().catch(function(){ return delay().then(one); }).then(function(a){
+    return t+'||'+String(a[0]==null?'':a[0]).slice(0,200)+'||'+String(a[1]==null?'':a[1]).slice(0,150)+'||'+keys;
+  });
 })()";
 
     // —— 阿里：扫 sessionStorage/localStorage 已知键 + 所有含 token 的键，优先 refresh_token ——

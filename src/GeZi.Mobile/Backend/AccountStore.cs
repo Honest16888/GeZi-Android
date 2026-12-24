@@ -65,6 +65,7 @@ public static class AccountStore
 
     public static void Save(PanKind kind, AccountRecord rec)
     {
+        MarkAlive(kind); // 重新保存 = 重新登录，复活已标记失效的会话
         var map = LoadAll();
         rec.Kind = (int)kind;
         rec.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -92,10 +93,16 @@ public static class AccountStore
         ShareService.InvalidateProvider(kind);
     }
 
+    /// <summary>启动后后台复核发现的「已过期会话」：存在但服务端已不认 → 账号页如实显示未登录。</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<PanKind, bool> _dead = new();
+    public static void MarkDead(PanKind kind) => _dead[kind] = true;
+    public static void MarkAlive(PanKind kind) => _dead.TryRemove(kind, out _);
+
     public static bool IsLoggedIn(PanKind kind)
     {
         var r = Get(kind);
         if (r == null) return false;
+        if (_dead.TryGetValue(kind, out var dead) && dead) return false;
         return kind switch
         {
             PanKind.Quark => !string.IsNullOrWhiteSpace(r.QuarkCookie),

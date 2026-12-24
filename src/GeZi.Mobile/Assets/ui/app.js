@@ -467,9 +467,15 @@ $('#btnUpdateCheck').onclick = async () => {
   finally { b.disabled = false; b.textContent = old; }
 };
 async function doUpdateDownload() {
-  const dl = document.getElementById('btnUpdDl'), msg = $('#updateMsg');
+  let dl = document.getElementById('btnUpdDl');
+  const msg = $('#updateMsg');
   const bar = document.getElementById('updBar');
-  if (!dl) return;
+  if (!dl) {
+    dl = document.createElement('button');
+    dl.id = 'btnUpdDl'; dl.className = 'primary'; dl.textContent = '下载更新';
+    if (msg) msg.after(dl);
+    dl.onclick = doUpdateDownload;
+  }
   dl.disabled = true; dl.textContent = '下载中…';
   if (bar) bar.classList.remove('hidden');
   toast('开始下载，约30MB');
@@ -509,6 +515,40 @@ $('#btnChlog').onclick = () => {
   const hidden = $('#chlog').classList.toggle('hidden');
   $('#btnChlog').textContent = hidden ? '展开' : '收起';
 };
+document.querySelectorAll('#page-set .card').forEach(card => {
+  const h = card.querySelector('h3');
+  if (!h || card.querySelector('#chlog')) return;
+  const kids = Array.from(card.children).filter(el => el !== h);
+  if (!kids.length) return;
+  const body = document.createElement('div');
+  body.className = 'card-body hidden';
+  kids.forEach(k => body.appendChild(k));
+  card.appendChild(body);
+  const btn = document.createElement('button');
+  btn.className = 'small'; btn.textContent = '展开';
+  h.appendChild(btn);
+  btn.onclick = () => { btn.textContent = body.classList.toggle('hidden') ? '展开' : '收起'; };
+});
+setTimeout(async () => {
+  try {
+    const chk = await api('/api/update/check');
+    if (!chk.ok || !chk.hasUpdate) return;
+    if (localStorage.getItem('gezi_skip_upd_' + chk.latest) === '1') return;
+    const m = $('#updModalMsg');
+    if (m) m.textContent = '发现新版本 ' + chk.latest + '（当前 v' + chk.current + '）' + (chk.notes ? ' · ' + chk.notes.slice(0, 120) : '');
+    $('#updModal').classList.remove('hidden');
+    $('#btnUpdGo').onclick = () => {
+      $('#updModal').classList.add('hidden');
+      _updUrl = chk.apkUrl || '';
+      switchTab('set');
+      setTimeout(() => { doUpdateDownload(); }, 400);
+    };
+    $('#btnUpdLater').onclick = () => {
+      $('#updModal').classList.add('hidden');
+      try { localStorage.setItem('gezi_skip_upd_' + chk.latest, '1'); } catch (e) { }
+    };
+  } catch (e) { }
+}, 4000);
 async function loadLog() {
   try {
     const r = await api('/api/log');

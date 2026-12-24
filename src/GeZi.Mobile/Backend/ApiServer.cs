@@ -43,6 +43,31 @@ public static class ApiServer
         LogStore.I("API 服务已启动: http://127.0.0.1:" + Port);
     }
 
+    /// <summary>启动3秒后后台复核各网盘登录态：过期 Cookie → 账号页如实显示未登录（仅判明确鉴权失败，网络异常保持已登录）。</summary>
+    public static void StartValidators()
+    {
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            await System.Threading.Tasks.Task.Delay(3000);
+            foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu })
+            {
+                if (!AccountStore.IsLoggedIn(k)) continue;
+                try
+                {
+                    using var cts = new System.Threading.CancellationTokenSource(12000);
+                    var p = ShareService.GetProvider(k);
+                    var (ok, _) = await p.ValidateAsync(cts.Token).ConfigureAwait(false);
+                    var err = p.LastError ?? "";
+                    if (ok) { AccountStore.MarkAlive(k); LogStore.I("登录态复核[" + k + "]: 有效"); }
+                    else if (err.Contains("未登录") || err.Contains("无效") || err.Contains("过期") || err.Contains("失效") || err.Contains("401"))
+                    { AccountStore.MarkDead(k); LogStore.I("登录态复核[" + k + "]: 已失效(" + err + ")"); }
+                    else LogStore.I("登录态复核[" + k + "]: 结果存疑(" + err + ")，保持已登录");
+                }
+                catch (Exception ex) { LogStore.I("登录态复核[" + k + "]: 网络异常，保持已登录 " + ex.Message); }
+            }
+        });
+    }
+
     public static void Stop()
     {
         _running = false;
