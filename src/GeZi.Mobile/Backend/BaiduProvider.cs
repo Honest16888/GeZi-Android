@@ -336,6 +336,7 @@ public sealed class BaiduProvider : IPanProvider
             LogStore.I("[百度取链] 目录组 " + (parents.Count == 0 ? "(空)" : string.Join(" | ", parents)));
 
             var dlinks = new Dictionary<string, string>();
+            bool loggedFields = false;
             string uk = "";
 
             // 先用官方 filemetas 快速换 dlink（无需 sign）——全部命中则完全跳过慢速列表翻页
@@ -407,8 +408,9 @@ public sealed class BaiduProvider : IPanProvider
                                 foreach (var it in arr.EnumerateArray())
                                 {
                                     items++;
-                                    if (items == 1)
+                                    if (items == 1 && !loggedFields)
                                     {
+                                        loggedFields = true;
                                         try
                                         {
                                             var names = new List<string>();
@@ -476,6 +478,21 @@ public sealed class BaiduProvider : IPanProvider
     }
 
     /// <summary>在 JSON 里递归找第一个指定键（任意嵌套；值为字符串或数字都取）。</summary>
+    /// <summary>官方 ajaxSend 同款 logid：base64(BAIDUID)。</summary>
+    string LogId()
+    {
+        try
+        {
+            var ck = ShareCookie();
+            var i = ck.IndexOf("BAIDUID=", StringComparison.Ordinal);
+            if (i < 0) return "";
+            var end = ck.IndexOf(';', i);
+            var v = end > i ? ck.Substring(i + 8, end - i - 8) : ck.Substring(i + 8);
+            return v.Length > 0 ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(v)) : "";
+        }
+        catch { return ""; }
+    }
+
     /// <summary>从分享 Cookie 里取 STOKEN（sharedownload 的 sekey 参数用）。</summary>
     string ExtractStoken()
     {
@@ -613,6 +630,7 @@ public sealed class BaiduProvider : IPanProvider
         public string Bdstoken = "";
         public string Uk = "";
         public string ShareId = "";
+        public string JsToken = "";
         public System.Collections.Generic.Dictionary<string, string> FileLinks = new();
     }
 
@@ -661,10 +679,12 @@ public sealed class BaiduProvider : IPanProvider
     o.fl={};
     if(fl&&fl.length){ for(var i=0;i<fl.length;i++){ var e=fl[i]; if(e&&e.fs_id!=null&&e.dlink) o.fl[String(e.fs_id)]=e.dlink; } }
     var flhit=0; if(fl){ for(var k=0;k<fl.length;k++){ if(fl[k]&&fl[k].dlink) flhit++; } }
+    o.jt = window.jsToken ? String(window.jsToken) : '';
     o.dbg = 'fl:' + (fl?fl.length:'none') + ' hit:' + flhit
       + ' | fl0fn:' + (fl&&fl[0]?(fl[0].server_filename||'-'):'-')
       + ' isdir:' + (fl&&fl[0]?fl[0].isdir:'-')
       + ' dlen:' + (fl&&fl[0]&&fl[0].dlink?String(fl[0].dlink).length:0)
+      + ' jt:' + o.jt.length
       + ' | yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none');
   }catch(e){ o.dbg = 'err:' + e.message; }
   return o;
@@ -701,9 +721,10 @@ public sealed class BaiduProvider : IPanProvider
                             foreach (var pp in flo.EnumerateObject())
                                 if (pp.Value.ValueKind == JsonValueKind.String) meta.FileLinks[pp.Name] = pp.Value.GetString() ?? "";
                         }
+                        var jtv = g("jt"); if (jtv.Length > 0) meta.JsToken = jtv;
                         if (tries == 2 || meta.Sign.Length > 0)
                             LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length
-                                + " dbg=" + g("dbg"));
+                                + " jt=" + meta.JsToken.Length + " dbg=" + g("dbg"));
                     }
                 }
             }
@@ -738,6 +759,8 @@ public sealed class BaiduProvider : IPanProvider
         if (meta.Sign.Length > 0) url += "&sign=" + Uri.EscapeDataString(meta.Sign);
         if (meta.Timestamp.Length > 0) url += "&timestamp=" + Uri.EscapeDataString(meta.Timestamp);
         if (bt.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(bt);
+        if (meta.JsToken.Length > 0) url += "&jsToken=" + Uri.EscapeDataString(meta.JsToken);
+        var lg1 = LogId(); if (lg1.Length > 0) url += "&logid=" + lg1;
         using var req = Req(HttpMethod.Get, url, ShareCookie());
         using var resp = await _api.SendAsync(req, cancel);
         var body = await resp.Content.ReadAsStringAsync(cancel);
@@ -757,6 +780,8 @@ public sealed class BaiduProvider : IPanProvider
         var url = $"https://pan.baidu.com/api/sharedownload?bdstoken={Uri.EscapeDataString(tok)}&fr=share&channel=chunlei&clienttype=1&app_id=250528&web=1";
         if (meta.Sign.Length > 0) url += "&sign=" + Uri.EscapeDataString(meta.Sign);
         if (meta.Timestamp.Length > 0) url += "&timestamp=" + Uri.EscapeDataString(meta.Timestamp);
+        if (meta.JsToken.Length > 0) url += "&jsToken=" + Uri.EscapeDataString(meta.JsToken);
+        var lg2 = LogId(); if (lg2.Length > 0) url += "&logid=" + lg2;
         var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["encrypt"] = "0",
