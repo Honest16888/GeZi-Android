@@ -342,7 +342,7 @@ public sealed class BaiduProvider : IPanProvider
             foreach (var f0 in files)
             {
                 if (f0.IsDir || dlinks.ContainsKey(f0.Fid)) continue;
-                var m0 = await FileMetasAsync(f0, shareRef.ShareId, cancel);
+                var m0 = await FileMetasAsync(f0, shareRef, meta, cancel);
                 if (m0.Length > 0)
                 {
                     dlinks[f0.Fid] = m0;
@@ -447,7 +447,7 @@ public sealed class BaiduProvider : IPanProvider
                         dl = fldl; // 分享页 yunData.file_list 自带 dlink（官方页面同款来源，无需 sign）
                         LogStore.I("[百度取链] file_list dlink 命中 fid=" + f.Fid);
                     }
-                    else if ((dl = await FileMetasAsync(f, shareRef.ShareId, cancel)).Length > 0)
+                    else if ((dl = await FileMetasAsync(f, shareRef, meta, cancel)).Length > 0)
                     {
                         LogStore.I("[百度取链] filemetas 直链 fid=" + f.Fid);
                     }
@@ -476,6 +476,20 @@ public sealed class BaiduProvider : IPanProvider
     }
 
     /// <summary>在 JSON 里递归找第一个指定键（任意嵌套；值为字符串或数字都取）。</summary>
+    /// <summary>从分享 Cookie 里取 STOKEN（sharedownload 的 sekey 参数用）。</summary>
+    string ExtractStoken()
+    {
+        try
+        {
+            var ck = ShareCookie();
+            var i = ck.IndexOf("STOKEN=", StringComparison.Ordinal);
+            if (i < 0) return "";
+            var end = ck.IndexOf(';', i);
+            return end > i ? ck.Substring(i + 7, end - i - 7) : ck.Substring(i + 7);
+        }
+        catch { return ""; }
+    }
+
     static string DeepGet(JsonElement el, string key)
     {
         if (el.ValueKind == JsonValueKind.Object)
@@ -504,7 +518,7 @@ public sealed class BaiduProvider : IPanProvider
 
     /// <summary>官方页面同款换直链：GET /api/filemetas?target=[{fs_id}]&amp;dlink=1 —— 只要 Cookie，无需 sign。
     /// （页面字幕模块同款调用，实测 data:{target,text,dlink:1}）</summary>
-    async Task<string> FileMetasAsync(PanFileEntry f, string shareId, CancellationToken ct)
+    async Task<string> FileMetasAsync(PanFileEntry f, PanShareRef share, PageMeta meta, CancellationToken ct)
     {
         var forms = new[]
         {
@@ -516,9 +530,12 @@ public sealed class BaiduProvider : IPanProvider
             try
             {
                 var url = "https://pan.baidu.com/api/filemetas?target=" + Uri.EscapeDataString(tgt)
-                        + "&dlink=1&text=1&channel=chunlei&clienttype=0&web=1";
+                        + "&dlink=1&text=1&app_id=250528&channel=chunlei&clienttype=0&web=1"
+                        + "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok())
+                        + "&shareid=" + Uri.EscapeDataString(meta.ShareId)
+                        + "&uk=" + Uri.EscapeDataString(meta.Uk);
                 using var req = Req(HttpMethod.Get, url, ShareCookie());
-                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + shareId);
+                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + share.ShareId);
                 using var resp = await _api.SendAsync(req, ct);
                 var body = await resp.Content.ReadAsStringAsync(ct);
                 var errno = ReadErrno(body);
@@ -717,7 +734,9 @@ public sealed class BaiduProvider : IPanProvider
     async Task<string> ApiDownloadAsync(PanFileEntry f, string uk, PageMeta meta, CancellationToken cancel)
     {
         var bt = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
-        var url = $"https://pan.baidu.com/api/download?sign={Uri.EscapeDataString(meta.Sign)}&timestamp={Uri.EscapeDataString(meta.Timestamp)}&fid={Uri.EscapeDataString(f.Fid)}&uk={Uri.EscapeDataString(uk)}&product=share&channel=chunlei&clienttype=0&web=1";
+        var url = $"https://pan.baidu.com/api/download?fid={Uri.EscapeDataString(f.Fid)}&uk={Uri.EscapeDataString(uk)}&product=share&channel=chunlei&clienttype=0&web=1";
+        if (meta.Sign.Length > 0) url += "&sign=" + Uri.EscapeDataString(meta.Sign);
+        if (meta.Timestamp.Length > 0) url += "&timestamp=" + Uri.EscapeDataString(meta.Timestamp);
         if (bt.Length > 0) url += "&bdstoken=" + Uri.EscapeDataString(bt);
         using var req = Req(HttpMethod.Get, url, ShareCookie());
         using var resp = await _api.SendAsync(req, cancel);
@@ -735,7 +754,9 @@ public sealed class BaiduProvider : IPanProvider
     {
         var tok = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
         var pid = meta.ShareId.Length > 0 ? meta.ShareId : shareId;
-        var url = $"https://pan.baidu.com/api/sharedownload?sign={Uri.EscapeDataString(meta.Sign)}&timestamp={Uri.EscapeDataString(meta.Timestamp)}&bdstoken={Uri.EscapeDataString(tok)}&fr=share&channel=chunlei&clienttype=1&app_id=250528&web=1";
+        var url = $"https://pan.baidu.com/api/sharedownload?bdstoken={Uri.EscapeDataString(tok)}&fr=share&channel=chunlei&clienttype=1&app_id=250528&web=1";
+        if (meta.Sign.Length > 0) url += "&sign=" + Uri.EscapeDataString(meta.Sign);
+        if (meta.Timestamp.Length > 0) url += "&timestamp=" + Uri.EscapeDataString(meta.Timestamp);
         var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["encrypt"] = "0",
@@ -744,6 +765,7 @@ public sealed class BaiduProvider : IPanProvider
             ["primaryid"] = pid,
             ["fid_list"] = "[" + f.Fid + "]",
             ["path"] = "",
+            ["extra"] = "{\"sekey\":\"" + ExtractStoken() + "\"}",
         });
         using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
         req.Headers.TryAddWithoutValidation("User-Agent", ApiUa());
