@@ -148,6 +148,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.33 | 2026-12 | 按报告人实测：tplconfig fields 逗号形+app_id、sign/ts 成对同源、列表翻页上限3 |
 | v1.3.32 | 2026-12 | 官方 ajaxSend 钩子实锤：download/sharedownload 需 jsToken+logid（非 sign），抓取并注入 |
 | v1.3.31 | 2026-12 | 取链接口参数补齐（filemetas bdstoken/app_id、空 sign 不拼、sharedownload sekey） |
 | v1.3.30 | 2026-12 | filemetas 预取前置（命中即跳过慢速列表），Referer 改分享地址 |

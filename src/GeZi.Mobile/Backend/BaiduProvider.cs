@@ -368,7 +368,7 @@ public sealed class BaiduProvider : IPanProvider
                 foreach (var dir in variants)
                 {
                     int page = 1;
-                    while (page <= 20 && need.Count > 0)
+                    while (page <= 3 && need.Count > 0)
                     {
                         JsonDocument doc = null;
                         for (int attempt = 0; attempt < 2 && doc == null; attempt++)
@@ -588,8 +588,8 @@ public sealed class BaiduProvider : IPanProvider
                 try
                 {
                     var url = "https://pan.baidu.com/share/tplconfig?" + q
-                        + "&fields=" + Uri.EscapeDataString("[\"sign\",\"timestamp\"]")
-                        + "&channel=chunlei&clienttype=0&web=1";
+                        + "&fields=" + Uri.EscapeDataString("sign,timestamp")
+                        + "&app_id=250528&channel=chunlei&clienttype=0&web=1";
                     using var req = Req(HttpMethod.Get, url, ShareCookie());
                     req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + share.ShareId);
                     req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
@@ -601,11 +601,12 @@ public sealed class BaiduProvider : IPanProvider
                     {
                         using var d = JsonDocument.Parse(body);
                         var root = d.RootElement;
-                        if (meta.Sign.Length == 0) { var s = DeepGet(root, "sign"); if (s.Length > 0) meta.Sign = s; }
-                        if (meta.Timestamp.Length == 0)
+                        var s2 = DeepGet(root, "sign");
+                        var t3 = DeepGet(root, "timestamp"); if (t3.Length == 0) t3 = DeepGet(root, "ts");
+                        if (s2.Length > 0 && t3.Length > 0)
                         {
-                            var t = DeepGet(root, "timestamp"); if (t.Length == 0) t = DeepGet(root, "ts");
-                            if (t.Length > 0) meta.Timestamp = t;
+                            meta.Sign = s2;      // 成对同源：sign/ts 必须来自同一次 tplconfig 响应
+                            meta.Timestamp = t3;
                         }
                         LogStore.I("[百度取链] tplconfig(" + name + ") sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length
                             + " raw=" + body.Substring(0, Math.Min(400, body.Length)));
