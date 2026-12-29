@@ -120,6 +120,7 @@ public static class DownloadService
         if (u?.Job == null) return;
         var snap = _tasks.GetOrAdd(u.Job.Id, _ => new TaskSnapshot { Id = u.Job.Id, Name = u.Job.Name });
         if (snap.State == "Cancelled" && u.State != JobState.Cancelled) return;
+        if (snap.State == "Cancelling" && u.State != JobState.Cancelled && u.State != JobState.Failed) return;
         snap.State = u.State.ToString();
         snap.Dest = u.Job.Dest;
         snap.Size = u.Job.Pending?.Size ?? snap.Size;
@@ -230,6 +231,7 @@ public static class DownloadService
                 Url = link.DownloadUrl,
                 Dest = dest,
                 Cookie = cookie,
+                CookieProvider = () => LiveCookie(share.Kind),
                 Referer = profile.Referer,
                 UserAgent = profile.DownloadUserAgent,
                 Origin = profile.Origin,
@@ -316,6 +318,7 @@ public static class DownloadService
             Url = link.DownloadUrl,
             Dest = r.Dest,
             Cookie = cookie,
+            CookieProvider = () => LiveCookie(share.Kind),
             Referer = profile.Referer,
             UserAgent = profile.DownloadUserAgent,
             Origin = profile.Origin,
@@ -349,6 +352,20 @@ public static class DownloadService
 
     static string EmptyToDev(string id) => string.IsNullOrEmpty(id) ? "" : "dev:" + id;
 
+    /// <summary>引擎重试/内部刷新时实时取账号最新 Cookie（旋转后立即生效）。</summary>
+    static string LiveCookie(PanKind k)
+    {
+        try
+        {
+            var r = AccountStore.Get(k);
+            if (r == null) return null;
+            if (k == PanKind.Quark) return r.QuarkCookie;
+            if (k == PanKind.Uc) return r.UcCookie;
+            return null;
+        }
+        catch { return null; }
+    }
+
     static async Task<string> RefreshLinkAsync(PanShareRef share, PanFileEntry item, string parentFid, CancellationToken ct)
     {
         try
@@ -357,7 +374,7 @@ public static class DownloadService
             {
                 new PanFileEntry { Fid = item.Fid, Name = item.Name, Token = item.Token ?? "" },
             };
-            var fresh = await ShareService.LinksAsync(share, one, parentFid, ct).ConfigureAwait(false);
+            var fresh = await ShareService.LinksAsync(share, one, parentFid, ct).WaitAsync(ct).ConfigureAwait(false);
             var hit = fresh?.FirstOrDefault(l => !string.IsNullOrEmpty(l.DownloadUrl));
             if (hit != null) return hit.DownloadUrl;
         }
@@ -508,9 +525,60 @@ public static class DownloadService
         var st = _tasks.TryGetValue(id, out var snap) ? snap.State : null;
         if (st == "Downloading" || st == "Queued" || st == "Paused")
             throw new Exception("任务进行中，请先取消");
+        if (st != "Completed" && snap != null) CleanupTaskFiles(snap.Dest);
         _jobs.TryRemove(id, out _);
         _tasks.TryRemove(id, out _);
         if (_saved.TryRemove(id, out _)) Persist();
+    }
+
+    /// <summary>清理未完成任务残留：目标半成品、.geziresume/.qparts/.qmeta/.tmp/.downloading 等附属文件，
+    /// 以及下载根下的空子目录（绝不删除下载根本身，不影响已完成任务的成品文件）。</summary>
+    static void CleanupTaskFiles(string dest)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(dest)) return;
+            var root = EffectiveOutDir();
+            try
+            {
+                foreach (var p in PartsPaths.EnumeratePartialPaths(dest, new[] { root }))
+                {
+                    try { if (File.Exists(p)) File.Delete(p); } catch { }
+                }
+            }
+            catch { }
+            var dir = Path.GetDirectoryName(dest) ?? "";
+            var baseName = Path.GetFileName(dest);
+            if (dir.Length > 0 && baseName.Length > 0 && Directory.Exists(dir))
+            {
+                foreach (var f in Directory.GetFiles(dir, baseName + "*"))
+                {
+                    var ext = Path.GetExtension(f).ToLowerInvariant();
+                    if (f == dest || ext == ".geziresume" || ext == ".qparts" || ext == ".qmeta"
+                        || ext == ".tmp" || ext == ".downloading" || ext.Contains(".gezi-deleting"))
+                    {
+                        try { File.Delete(f); } catch { }
+                    }
+                }
+            }
+            var cur = dir;
+            while (!string.IsNullOrEmpty(cur) && cur.Length > root.Length
+                   && cur.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (Directory.Exists(cur) && Directory.GetFileSystemEntries(cur).Length == 0)
+                    {
+                        Directory.Delete(cur);
+                        cur = Path.GetDirectoryName(cur);
+                        continue;
+                    }
+                }
+                catch { }
+                break;
+            }
+        }
+        catch (Exception ex) { LogStore.E("清理任务残留失败: " + ex.Message); }
     }
 
     /// <summary>供流媒体端点取目标路径(边下边播)。</summary>

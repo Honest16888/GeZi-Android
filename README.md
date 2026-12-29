@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.4.5**（443 个提交）。
 
-当前版本：**v1.3.33**（versionCode 43）
+当前版本：**v1.3.34**（versionCode 44）
 
 ---
 
@@ -49,7 +49,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.3.33.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.33/GeZiMobile-v1.3.33.apk)（约 36 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.3.34.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.34/GeZiMobile-v1.3.34.apk)（约 36 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -149,6 +149,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.34 | 2026-12 | 合入 issue#3（aidawangzero 第二批）：CookieProvider 实时 Cookie、续期即落盘、Cancelling 保护、移除清残留、__pus 提醒 |
 | v1.3.33 | 2026-12 | 按报告人实测：tplconfig fields 逗号形+app_id、sign/ts 成对同源、列表翻页上限3 |
 | v1.3.32 | 2026-12 | 官方 ajaxSend 钩子实锤：download/sharedownload 需 jsToken+logid（非 sign），抓取并注入 |
 | v1.3.31 | 2026-12 | 取链接口参数补齐（filemetas bdstoken/app_id、空 sign 不拼、sharedownload sekey） |

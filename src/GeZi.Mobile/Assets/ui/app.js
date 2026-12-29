@@ -261,7 +261,7 @@ async function loadTasks() {
       const canPause = t.state === 'Downloading' || t.state === 'Queued';
       const canResume = t.state === 'Paused';
       const canCancel = canPause || canResume;
-      const canRemove = ['Completed', 'Failed', 'Cancelled'].includes(t.state);
+      const canRemove = ['Completed', 'Failed', 'Cancelled', 'Cancelling'].includes(t.state);
       const vext = ['mp4','m4v','webm','mkv','flv','mov','ts','avi'];
       const isVideo = vext.includes((t.name.split('.').pop() || '').toLowerCase());
       const canPlay = isVideo && ['Downloading','Paused','Completed'].includes(t.state) && t.dest;

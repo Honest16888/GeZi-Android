@@ -112,6 +112,21 @@ public static class ShareService
             throw new Exception(DisplayName(kind) + " 未登录，请先到「账号」页登录");
 
         using var client = new GeZi.Providers.Quark.QuarkClient(cookie, kind);
+        // 续期成功即落盘（issue#3）：把 RefreshPuusAsync 换来的新 Cookie 写回 AccountStore
+        client.CookieChanged += () =>
+        {
+            try
+            {
+                var rec = AccountStore.Get(kind);
+                if (rec == null) return;
+                var fresh = client.CookieStr ?? "";
+                if (fresh.Length == 0) return;
+                if (kind == PanKind.Uc) rec.UcCookie = fresh; else rec.QuarkCookie = fresh;
+                AccountStore.Save(kind, rec);
+                LogStore.I("[" + DisplayName(kind) + "] Cookie 已续期并写回");
+            }
+            catch (Exception ex) { LogStore.E("Cookie 落盘失败: " + ex.Message); }
+        };
         // 夸克/UC 的 __puus 会轮换：取链前先刷新，否则旧凭证签出的直链被 CDN 一律412（重新取链也带旧凭证，永远失败）
         try { await client.RefreshPuusAsync().ConfigureAwait(false); }
         catch (Exception ex) { LogStore.I("刷新会话凭证失败(继续取链): " + ex.Message); }

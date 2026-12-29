@@ -664,7 +664,13 @@ public static class ApiServer
         if (rq == null) return Err("参数错误");
         var kind = (PanKind)rq.kind;
         var rec = AccountStore.Get(kind) ?? new AccountRecord();
-        if (!string.IsNullOrEmpty(rq.cookie)) RecCookie(kind, rec, rq.cookie);
+        if (!string.IsNullOrEmpty(rq.cookie))
+        {
+            RecCookie(kind, rec, rq.cookie);
+            if ((kind == PanKind.Quark || kind == PanKind.Uc)
+                && rq.cookie.IndexOf("__pus=", StringComparison.OrdinalIgnoreCase) < 0)
+                LogStore.I("[" + ShareService.DisplayName(kind) + "] 提示: 导入的 Cookie 未包含 __pus，约3小时后可能无法自动续期；建议从 F12 Network 请求头复制完整 Cookie");
+        }
         if (!string.IsNullOrEmpty(rq.refreshToken)) rec.RefreshToken = rq.refreshToken;
         if (!string.IsNullOrEmpty(rq.accessToken)) rec.AccessToken = rq.accessToken;
         if (!string.IsNullOrEmpty(rq.panToken)) rec.PanToken = rq.panToken;
