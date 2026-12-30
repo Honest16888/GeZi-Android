@@ -30,3 +30,5 @@ Bundled assets:
     Licensed under the SIL Open Font License 1.1 (see fonts/OFL.txt)
   - Phosphor Icons (inline SVG symbols in Assets/ui/index.html, regular weight)
     https://github.com/phosphor-icons/core  -  MIT License, Copyright (c) Phosphor Icons
+  - App icon (Resources/drawable/ic_launcher_foreground.png, derived from app-logo.png)
+    from GeZi-downloader (https://github.com/huaotem-bot/GeZi-downloader)  -  AGPL-3.0

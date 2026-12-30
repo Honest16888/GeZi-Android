@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.4.5**（443 个提交）。
 
-当前版本：**v1.3.35**（versionCode 45）
+当前版本：**v1.3.36**（versionCode 46）
 
 ---
 
@@ -49,7 +49,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.3.35.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.35/GeZiMobile-v1.3.35.apk)（约 36 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.3.36.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.36/GeZiMobile-v1.3.36.apk)（约 36 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -151,6 +151,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.3.36 | 2026-12 | 应用图标换回原项目 app-logo（#8，ZiTanIOI 建议），AGPL 复用上游资源 |
 | v1.3.35 | 2026-12 | 合入 PR#7（ZiTanIOI）：液态玻璃 UI 全面重设计 + Geist 字体 + Phosphor 图标；修复任务暂停无反应；按钮按压反馈 |
 | v1.3.34 | 2026-12 | 合入 issue#3（aidawangzero 第二批）：CookieProvider 实时 Cookie、续期即落盘、Cancelling 保护、移除清残留、__pus 提醒 |
 | v1.3.33 | 2026-12 | 按报告人实测：tplconfig fields 逗号形+app_id、sign/ts 成对同源、列表翻页上限3 |
