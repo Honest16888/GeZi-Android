@@ -277,7 +277,24 @@ docker compose up -d --build
 
 ## 📄 许可证
 
-GNU Affero General Public License v3.0，详见 [LICENSE](LICENSE)。
+本项目整体采用 **GNU Affero General Public License v3.0（AGPL-3.0）** 开源，全文见 [LICENSE](LICENSE)，
+第三方资产与上游署名见 [NOTICE](NOTICE)。
+
+### 对复刻 / 二次开发者的要求（AGPL-3.0 核心义务）
+
+无论个人还是组织，只要**复刻、魔改、再分发**本项目（含套壳、换皮、发布衍生 APK、搭建对外服务），都必须：
+
+1. **署名（必须保留）**——不得抹除原作者与上游的版权信息，建议在你的项目 README / 关于页 / 开源声明中至少包含：
+   > 基于 **[Honest16888/GeZi-Android](https://github.com/Honest16888/GeZi-Android)**（AGPL-3.0）二次开发；原项目为
+   > **[huaotem-bot/GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)**，版权归原作者所有。
+   - 同时保留本仓库的 `LICENSE`、`NOTICE` 文件；NOTICE 中的第三方资产（Geist 字体 OFL-1.1、Phosphor Icons MIT、应用图标等）署名也需随附
+2. **相同方式共享（传染性）**——基于本项目的衍生作品**必须同样以 AGPL-3.0 开源**，不得闭源、不得私有化分发
+3. **网络服务也须开源**——若把复刻版部署为对外提供的网络服务，必须向该服务的用户提供其对应的完整源码（AGPL 的网络条款）
+4. **保留许可证与声明**——分发时完整附带 `LICENSE` + `NOTICE`，不得删除、篡改版权头与免责声明
+5. **无官方关联**——复刻版同样不得暗示与夸克 / UC / 阿里 / 迅雷 / 百度等网盘官方存在任何关联
+
+> ⚠️ 未署名的复刻、闭源分发均违反 AGPL-3.0，原作者保留追究版权责任的权利。
+> 以上为许可条款的通俗说明（非法律意见），具体以 [LICENSE](LICENSE) 全文为准。
 
 ## ⭐ Star History
 
