@@ -55,8 +55,8 @@ public class LoginActivity : Activity
         ws.JavaScriptEnabled = true;
         ws.DomStorageEnabled = true;
         ws.DatabaseEnabled = true;
-        // 夸克/UC：移动 UA 会拿到「下载 App」引导页，看不到登录入口 —— 与桌面版一致改用桌面 UA
-        if (_kind == PanKind.Quark || _kind == PanKind.Uc)
+        // 夸克/UC/115：移动 UA 会拿到「下载 App」引导页，看不到登录入口 —— 与桌面版一致改用桌面 UA（115 移动版同样不给网页登录入口）
+        if (_kind == PanKind.Quark || _kind == PanKind.Uc || _kind == PanKind.Pan115)
         {
             ws.UserAgentString =
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
