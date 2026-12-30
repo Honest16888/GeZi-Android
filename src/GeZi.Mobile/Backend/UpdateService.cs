@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.5";
+    public const string Version = "1.4.6";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -143,10 +143,10 @@ public static class UpdateService
 
             var path = Path.Combine(Platform.DataDir, "update.apk");
 
-            // 竞速下载：全部候选同时开跑，谁先吐出数据用谁 —— 修复「应用内更新下载慢」
-            // （此前串行逐个试镜像，慢镜像会白白占满等待时间）
+            // 竞速下载 v2：全部候选并行开跑，2.5 秒吞吐窗口采样，选「实际速度最快」的源 ——
+            // 修复「第一次快后面慢」：首字节竞速会让「响应快但限速狠」的镜像赢，起量后却很慢
             var owns = new List<CancellationTokenSource>();
-            var tasks = new List<Task<(string url, HttpResponseMessage resp, Stream stream, byte[] first, int n, CancellationTokenSource own)>>();
+            var tasks = new List<Task<(string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own)>>();
             foreach (var u in candidates)
             {
                 var own = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -164,51 +164,77 @@ public static class UpdateService
                         throw new Exception("HTTP " + (int)resp.StatusCode);
                     }
                     var stream = await resp.Content.ReadAsStreamAsync(own.Token).ConfigureAwait(false);
+                    var chunks = new List<byte[]>();
+                    long total = 0;
                     var buf = new byte[81920];
-                    int read = 0;
-                    while (read == 0)
-                        read = await stream.ReadAsync(buf.AsMemory(), own.Token).ConfigureAwait(false);
-                    return (url, resp, stream, buf, read, own);
+                    using var win = CancellationTokenSource.CreateLinkedTokenSource(own.Token);
+                    win.CancelAfter(TimeSpan.FromMilliseconds(2500));
+                    try
+                    {
+                        while (true)
+                        {
+                            var n = await stream.ReadAsync(buf.AsMemory(), win.Token).ConfigureAwait(false);
+                            if (n <= 0) break;
+                            var piece = new byte[n];
+                            Array.Copy(buf, piece, n);
+                            chunks.Add(piece);
+                            total += n;
+                        }
+                    }
+                    catch (OperationCanceledException) when (!own.IsCancellationRequested) { /* 采样窗口到，正常结算 */ }
+                    return (url, resp, stream, chunks, total, own);
                 }, own.Token));
             }
-
-            (string url, HttpResponseMessage resp, Stream stream, byte[] first, int n, CancellationTokenSource own)? winner = null;
-            var pending = new List<Task<(string url, HttpResponseMessage resp, Stream stream, byte[] first, int n, CancellationTokenSource own)>>(tasks);
-            string lastErr = "";
-            while (pending.Count > 0 && winner == null)
+            Task.Delay(2500).GetAwaiter().GetResult();
+            if (ct.IsCancellationRequested)
             {
-                var t = Task.WhenAny(pending).GetAwaiter().GetResult();
-                pending.Remove(t);
-                if (t.IsCompletedSuccessfully) winner = t.Result;
-                else lastErr += (t.Exception?.GetBaseException().Message ?? "未知错误") + "; ";
+                foreach (var o in owns) try { o.Cancel(); o.Dispose(); } catch { }
+                return new CheckResult { ok = false, error = "下载已取消" };
             }
-            if (winner == null)
+
+            string lastErr = "";
+            var scored = new List<(long total, int idx)>();
+            for (int i = 0; i < tasks.Count; i++)
             {
-                foreach (var o in owns) try { o.Dispose(); } catch { }
+                var t = tasks[i];
+                if (t.IsCompletedSuccessfully && t.Result.total > 0) scored.Add((t.Result.total, i));
+                else if (t.IsFaulted) lastErr += (t.Exception?.GetBaseException().Message ?? "错误") + "; ";
+            }
+            scored.Sort((a, b) => b.total.CompareTo(a.total));
+            if (scored.Count == 0)
+            {
+                foreach (var o in owns) try { o.Cancel(); o.Dispose(); } catch { }
                 return new CheckResult { ok = false, error = lastErr.Length > 0 ? "所有下载源都失败了：" + lastErr : "下载已取消" };
             }
-            foreach (var o in owns)
-                if (!ReferenceEquals(o, winner.Value.own)) try { o.Cancel(); } catch { }
-
-            var w = winner.Value;
-            LogStore.I("[更新] 竞速胜出: " + Short(w.url) + "（共 " + tasks.Count + " 路同时探测）");
+            var winIdx = scored[0].idx;
+            var w = tasks[winIdx].Result;
+            for (int i = 0; i < tasks.Count; i++)
+            {
+                if (i == winIdx) continue;
+                try { owns[i].Cancel(); } catch { }
+                if (tasks[i].IsCompletedSuccessfully) { try { tasks[i].Result.resp.Dispose(); tasks[i].Result.stream.Dispose(); } catch { } }
+            }
+            LogStore.I("[更新] 竞速胜出: " + Short(w.url) + "（2.5s窗口 " + (w.total / 1024) + "KB，共 " + tasks.Count + " 路）");
             try
             {
                 using (w.resp)
                 using (w.stream)
                 {
+                    long buffered = 0;
+                    foreach (var c in w.chunks) buffered += c.Length;
                     lock (_progLock)
                     {
                         _prog.active = true;
-                        _prog.downloaded = w.n;
+                        _prog.downloaded = buffered;
                         _prog.total = w.resp.Content.Headers.ContentLength ?? 0;
                         _prog.mirror = Short(w.url);
                     }
                     using var fs = File.Create(path);
-                    var buf = w.first;
-                    long total = 0, lastLog = 0;
-                    int n = w.n;
-                    while (n > 0)
+                    foreach (var c in w.chunks) fs.Write(c, 0, c.Length);
+                    long total = buffered, lastLog = 0;
+                    var buf = new byte[81920];
+                    int n;
+                    while ((n = w.stream.ReadAsync(buf, 0, buf.Length, w.own.Token).GetAwaiter().GetResult()) > 0)
                     {
                         fs.Write(buf, 0, n);
                         total += n;
@@ -218,7 +244,6 @@ public static class UpdateService
                             lastLog = total;
                             LogStore.I("[更新] 已下载 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
                         }
-                        n = w.stream.ReadAsync(buf.AsMemory(), w.own.Token).GetAwaiter().GetResult();
                     }
                     fs.Flush();
                     foreach (var o in owns) try { o.Dispose(); } catch { }
