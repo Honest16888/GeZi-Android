@@ -3,101 +3,226 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <title>鸽子下载</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20256%20256'%3E%3Crect%20width%3D'256'%20height%3D'256'%20rx%3D'56'%20fill%3D'%231F1F1F'%2F%3E%3Cg%20transform%3D'translate(32%2032)%20scale(0.75)'%3E%3Cpath%20fill%3D'%236FB8FF'%20d%3D'M176%2C68a12%2C12%2C0%2C1%2C1-12-12A12%2C12%2C0%2C0%2C1%2C176%2C68Zm64%2C12a8%2C8%2C0%2C0%2C1-3.56%2C6.66L216%2C100.28V120A104.11%2C104.11%2C0%2C0%2C1%2C112%2C224H24a16%2C16%2C0%2C0%2C1-12.49-26l.1-.12L96%2C96.63V76.89C96%2C43.47%2C122.79%2C16.16%2C155.71%2C16H156a60%2C60%2C0%2C0%2C1%2C57.21%2C41.86l23.23%2C15.48A8%2C8%2C0%2C0%2C1%2C240%2C80Zm-22.42%2C0L201.9%2C69.54a8%2C8%2C0%2C0%2C1-3.31-4.64A44%2C44%2C0%2C0%2C0%2C156%2C32h-.22C131.64%2C32.12%2C112%2C52.25%2C112%2C76.89V99.52a8%2C8%2C0%2C0%2C1-1.85%2C5.13L24%2C208h26.9l70.94-85.12a8%2C8%2C0%2C1%2C1%2C12.29%2C10.24L71.75%2C208H112a88.1%2C88.1%2C0%2C0%2C0%2C88-88V96a8%2C8%2C0%2C0%2C1%2C3.56-6.66Z'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header>
-  <h1>🕊️ 鸽子下载</h1>
-  <div id="acctbar"></div>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-arrow-clockwise" viewBox="0 0 256 256"><path d="M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"/></symbol>
+<symbol id="i-arrow-square-out" viewBox="0 0 256 256"><path d="M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z"/></symbol>
+<symbol id="i-bird" viewBox="0 0 256 256"><path d="M176,68a12,12,0,1,1-12-12A12,12,0,0,1,176,68Zm64,12a8,8,0,0,1-3.56,6.66L216,100.28V120A104.11,104.11,0,0,1,112,224H24a16,16,0,0,1-12.49-26l.1-.12L96,96.63V76.89C96,43.47,122.79,16.16,155.71,16H156a60,60,0,0,1,57.21,41.86l23.23,15.48A8,8,0,0,1,240,80Zm-22.42,0L201.9,69.54a8,8,0,0,1-3.31-4.64A44,44,0,0,0,156,32h-.22C131.64,32.12,112,52.25,112,76.89V99.52a8,8,0,0,1-1.85,5.13L24,208h26.9l70.94-85.12a8,8,0,1,1,12.29,10.24L71.75,208H112a88.1,88.1,0,0,0,88-88V96a8,8,0,0,1,3.56-6.66Z"/></symbol>
+<symbol id="i-book-open" viewBox="0 0 256 256"><path d="M232,48H160a40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0,0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64Z"/></symbol>
+<symbol id="i-caret-down" viewBox="0 0 256 256"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></symbol>
+<symbol id="i-caret-left" viewBox="0 0 256 256"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"/></symbol>
+<symbol id="i-caret-right" viewBox="0 0 256 256"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 256 256"><path d="M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm72,184H56V48H82.75A47.93,47.93,0,0,0,80,64v8a8,8,0,0,0,8,8h80a8,8,0,0,0,8-8V64a47.93,47.93,0,0,0-2.75-16H200Z"/></symbol>
+<symbol id="i-cloud-arrow-down" viewBox="0 0 256 256"><path d="M248,128a87.34,87.34,0,0,1-17.6,52.81,8,8,0,1,1-12.8-9.62A71.34,71.34,0,0,0,232,128a72,72,0,0,0-144,0,8,8,0,0,1-16,0,88,88,0,0,1,3.29-23.88C74.2,104,73.1,104,72,104a48,48,0,0,0,0,96H96a8,8,0,0,1,0,16H72A64,64,0,1,1,81.29,88.68,88,88,0,0,1,248,128Zm-69.66,42.34L160,188.69V128a8,8,0,0,0-16,0v60.69l-18.34-18.35a8,8,0,0,0-11.32,11.32l32,32a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z"/></symbol>
+<symbol id="i-cookie" viewBox="0 0 256 256"><path d="M164.49,163.51a12,12,0,1,1-17,0A12,12,0,0,1,164.49,163.51Zm-81-8a12,12,0,1,0,17,0A12,12,0,0,0,83.51,155.51Zm9-39a12,12,0,1,0-17,0A12,12,0,0,0,92.49,116.49Zm48-1a12,12,0,1,0,0,17A12,12,0,0,0,140.49,115.51ZM232,128A104,104,0,1,1,128,24a8,8,0,0,1,8,8,40,40,0,0,0,40,40,8,8,0,0,1,8,8,40,40,0,0,0,40,40A8,8,0,0,1,232,128Zm-16.31,7.39A56.13,56.13,0,0,1,168.5,87.5a56.13,56.13,0,0,1-47.89-47.19,88,88,0,1,0,95.08,95.08Z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 256 256"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></symbol>
+<symbol id="i-download-simple" viewBox="0 0 256 256"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 256 256"><path d="M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z"/></symbol>
+<symbol id="i-folder-simple" viewBox="0 0 256 256"><path d="M216,72H130.67L102.93,51.2a16.12,16.12,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V200a16,16,0,0,0,16,16H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72Zm0,128H40V64H93.33L123.2,86.4A8,8,0,0,0,128,88h88Z"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 256 256"><path d="M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z"/></symbol>
+<symbol id="i-gear-six" viewBox="0 0 256 256"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z"/></symbol>
+<symbol id="i-info" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z"/></symbol>
+<symbol id="i-key" viewBox="0 0 256 256"><path d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z"/></symbol>
+<symbol id="i-link" viewBox="0 0 256 256"><path d="M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z"/></symbol>
+<symbol id="i-list-bullets" viewBox="0 0 256 256"><path d="M80,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H88A8,8,0,0,1,80,64Zm136,56H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM44,52A12,12,0,1,0,56,64,12,12,0,0,0,44,52Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,116Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,180Z"/></symbol>
+<symbol id="i-list-checks" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z"/></symbol>
+<symbol id="i-lock-key" viewBox="0 0 256 256"><path d="M128,112a28,28,0,0,0-8,54.83V184a8,8,0,0,0,16,0V166.83A28,28,0,0,0,128,112Zm0,40a12,12,0,1,1,12-12A12,12,0,0,1,128,152Zm80-72H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z"/></symbol>
+<symbol id="i-magnifying-glass" viewBox="0 0 256 256"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 256 256"><path d="M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z"/></symbol>
+<symbol id="i-play-circle" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48.24-94.78-64-40A8,8,0,0,0,100,88v80a8,8,0,0,0,12.24,6.78l64-40a8,8,0,0,0,0-13.56ZM116,153.57V102.43L156.91,128Z"/></symbol>
+<symbol id="i-play" viewBox="0 0 256 256"><path d="M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"/></symbol>
+<symbol id="i-scales" viewBox="0 0 256 256"><path d="M239.43,133l-32-80h0a8,8,0,0,0-9.16-4.84L136,62V40a8,8,0,0,0-16,0V65.58L54.26,80.19A8,8,0,0,0,48.57,85h0v.06L16.57,165a7.92,7.92,0,0,0-.57,3c0,23.31,24.54,32,40,32s40-8.69,40-32a7.92,7.92,0,0,0-.57-3L66.92,93.77,120,82V208H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16H136V78.42L187,67.1,160.57,133a7.92,7.92,0,0,0-.57,3c0,23.31,24.54,32,40,32s40-8.69,40-32A7.92,7.92,0,0,0,239.43,133ZM56,184c-7.53,0-22.76-3.61-23.93-14.64L56,109.54l23.93,59.82C78.76,180.39,63.53,184,56,184Zm144-32c-7.53,0-22.76-3.61-23.93-14.64L200,77.54l23.93,59.82C222.76,148.39,207.53,152,200,152Z"/></symbol>
+<symbol id="i-scroll" viewBox="0 0 256 256"><path d="M96,104a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H104A8,8,0,0,1,96,104Zm8,40h64a8,8,0,0,0,0-16H104a8,8,0,0,0,0,16Zm128,48a32,32,0,0,1-32,32H88a32,32,0,0,1-32-32V64a16,16,0,0,0-32,0c0,5.74,4.83,9.62,4.88,9.66h0A8,8,0,0,1,24,88a7.89,7.89,0,0,1-4.79-1.61h0C18.05,85.54,8,77.61,8,64A32,32,0,0,1,40,32H176a32,32,0,0,1,32,32V168h8a8,8,0,0,1,4.8,1.6C222,170.46,232,178.39,232,192ZM96.26,173.48A8.07,8.07,0,0,1,104,168h88V64a16,16,0,0,0-16-16H67.69A31.71,31.71,0,0,1,72,64V192a16,16,0,0,0,32,0c0-5.74-4.83-9.62-4.88-9.66A7.82,7.82,0,0,1,96.26,173.48ZM216,192a12.58,12.58,0,0,0-3.23-8h-94a26.92,26.92,0,0,1,1.21,8,31.82,31.82,0,0,1-4.29,16H200A16,16,0,0,0,216,192Z"/></symbol>
+<symbol id="i-sign-in" viewBox="0 0 256 256"><path d="M141.66,133.66l-40,40a8,8,0,0,1-11.32-11.32L116.69,136H24a8,8,0,0,1,0-16h92.69L90.34,93.66a8,8,0,0,1,11.32-11.32l40,40A8,8,0,0,1,141.66,133.66ZM200,32H136a8,8,0,0,0,0,16h56V208H136a8,8,0,0,0,0,16h64a8,8,0,0,0,8-8V40A8,8,0,0,0,200,32Z"/></symbol>
+<symbol id="i-sign-out" viewBox="0 0 256 256"><path d="M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 256 256"><path d="M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z"/></symbol>
+<symbol id="i-user-circle" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM74.08,197.5a64,64,0,0,1,107.84,0,87.83,87.83,0,0,1-107.84,0ZM96,120a32,32,0,1,1,32,32A32,32,0,0,1,96,120Zm97.76,66.41a79.66,79.66,0,0,0-36.06-28.75,48,48,0,1,0-59.4,0,79.66,79.66,0,0,0-36.06,28.75,88,88,0,1,1,131.52,0Z"/></symbol>
+<symbol id="i-warning-circle" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm-8-80V80a8,8,0,0,1,16,0v56a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,172Z"/></symbol>
+<symbol id="i-warning" viewBox="0 0 256 256"><path d="M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z"/></symbol>
+<symbol id="i-x" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></symbol>
+<symbol id="i-folder" viewBox="0 0 256 256"><path d="M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z"/></symbol>
+<symbol id="i-file" viewBox="0 0 256 256"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Z"/></symbol>
+</defs></svg>
+
+<header class="appbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg class="ic"><use href="#i-bird"/></svg></span>
+    <span class="brand-txt">
+      <span class="brand-name title-2">鸽子下载</span>
+      <span class="brand-sub caption-5">五网盘 · 本地下载</span>
+    </span>
+  </div>
+  <div id="acctbar" class="acctbar"></div>
 </header>
 
 <main id="page-home" class="page">
-  <div class="dirbar" id="dirBar" title="点击复制完整路径">
-    <span class="ico">📁</span>
-    <span class="txt">保存到 <b id="homeDir">…</b></span>
-    <button id="btnCopyDir" class="small">复制</button>
-  </div>
-  <div class="card">
-    <div class="row">
-      <div class="inputwrap">
-        <input id="url" placeholder="粘贴分享链接，如 https://pan.quark.cn/s/..." />
-        <button id="btnClearUrl" class="ibtn hidden" aria-label="清除">✕</button>
-      </div>
-      <button id="btnPasteUrl" class="primary">粘贴</button>
+  <div class="page-head">
+    <div>
+      <h2 class="heading-6">下载</h2>
+      <p class="body-6 sub">粘贴分享链接，选好文件后开始下载</p>
     </div>
-    <div class="row">
-      <input id="pwd" placeholder="提取码（没有可留空）" />
-      <button id="btnParse" class="primary">解析</button>
-    </div>
-    <div id="parseInfo" class="info hidden"></div>
   </div>
 
-  <div class="card hidden" id="listCard">
-    <div class="listbar">
-      <span id="crumb">根目录</span>
-      <div>
-        <button id="btnAll">全选</button>
-        <button id="btnNone">清空</button>
-        <button id="btnDownload" class="primary">下载选中</button>
+  <div class="dirbar" id="dirBar" role="button" tabindex="0" title="点击复制完整路径">
+    <span class="icon-tile" aria-hidden="true"><svg class="ic"><use href="#i-folder-simple"/></svg></span>
+    <span class="dirbar-txt">
+      <span class="caption-5 sub">保存到</span>
+      <b id="homeDir" class="title-4">…</b>
+    </span>
+    <button id="btnCopyDir" class="btn btn-sm btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>复制</button>
+  </div>
+
+  <section class="card">
+    <div class="field-stack">
+      <div class="field">
+        <label class="field-label caption-4" for="url">分享链接</label>
+        <div class="row">
+          <div class="inputwrap">
+            <svg class="ic lead" aria-hidden="true"><use href="#i-link"/></svg>
+            <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="粘贴分享链接，如 https://pan.quark.cn/s/…" />
+            <button id="btnClearUrl" class="iconbtn hidden" type="button" aria-label="清除链接"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
+          <button id="btnPasteUrl" class="btn btn-secondary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clipboard"/></svg>粘贴</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label caption-4" for="pwd">提取码</label>
+        <div class="row">
+          <div class="inputwrap">
+            <svg class="ic lead" aria-hidden="true"><use href="#i-key"/></svg>
+            <input id="pwd" autocomplete="off" placeholder="没有可留空" />
+          </div>
+          <button id="btnParse" class="btn btn-primary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-magnifying-glass"/></svg><span class="lbl">解析</span></button>
+        </div>
+      </div>
+      <div id="parseInfo" class="info hidden"></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="listCard">
+    <div class="list-top">
+      <div class="crumb caption-4" id="crumb">根目录</div>
+      <div class="list-actions">
+        <button id="btnAll" class="btn btn-sm btn-ghost" type="button">全选</button>
+        <button id="btnNone" class="btn btn-sm btn-ghost" type="button">清空</button>
+        <button id="btnDownload" class="btn btn-sm btn-primary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-download-simple"/></svg><span class="lbl">下载选中</span></button>
       </div>
     </div>
-    <ul id="filelist"></ul>
-    <div id="emptyTip" class="info hidden">此文件夹为空</div>
-  </div>
+    <ul id="filelist" class="filelist"></ul>
+    <div id="emptyTip" class="empty hidden">
+      <svg class="ic" aria-hidden="true"><use href="#i-folder-open"/></svg>
+      <p class="body-5">此文件夹为空</p>
+      <p class="caption-5 sub">换一个文件夹，或重新解析分享链接</p>
+    </div>
+  </section>
 </main>
 
 <main id="page-tasks" class="page hidden">
-  <div class="card">
-    <div class="listbar"><span>任务列表</span><button id="btnRefresh">刷新</button></div>
-    <ul id="tasklist"></ul>
-    <div id="taskEmpty" class="info">暂无任务</div>
+  <div class="page-head">
+    <div>
+      <h2 class="heading-6">任务</h2>
+      <p class="body-6 sub">进度自动刷新，暂停后可随时继续</p>
+    </div>
+    <button id="btnRefresh" class="btn btn-sm btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-arrow-clockwise"/></svg>刷新</button>
+  </div>
+  <ul id="tasklist" class="tasklist"></ul>
+  <div id="taskEmpty" class="empty">
+    <svg class="ic" aria-hidden="true"><use href="#i-list-checks"/></svg>
+    <p class="body-5">暂无任务</p>
+    <p class="caption-5 sub">去「下载」粘贴分享链接，解析后即可开始</p>
   </div>
 </main>
 
 <main id="page-acct" class="page hidden">
-  <div class="card" id="acctCard"></div>
+  <div class="page-head">
+    <div>
+      <h2 class="heading-6">账号</h2>
+      <p class="body-6 sub">Cookie 仅保存在本机，登录后自动校验</p>
+    </div>
+  </div>
+  <div id="acctCard" class="stack"></div>
 </main>
 
 <main id="page-set" class="page hidden">
-  <div class="card">
-    <h3>下载设置</h3>
-    <label class="field"><span>保存目录</span><input id="setOutDir" placeholder="留空 = 公共下载/GeZi"></label>
-    <label class="field"><span>并发任务数</span><input id="setConc" type="number" min="1" max="8"></label>
-    <label class="field"><span>夸克线程</span><input id="setQ" type="number" min="8" max="512"></label>
-    <label class="field"><span>UC线程</span><input id="setU" type="number" min="8" max="256"></label>
-    <label class="field"><span>阿里线程</span><input id="setA" type="number" min="4" max="64"></label>
-    <label class="field"><span>迅雷线程</span><input id="setX" type="number" min="4" max="32"></label>
-    <label class="field"><span>百度线程</span><input id="setB" type="number" min="4" max="64"></label>
-    <label class="field check"><input id="setStrict" type="checkbox"><span>严格校验（全量哈希，更稳更慢）</span></label>
-    <button id="btnSaveSet" class="primary">保存设置</button>
-    <div id="setMsg" class="info hidden"></div>
+  <div class="page-head">
+    <div>
+      <h2 class="heading-6">设置</h2>
+      <p class="body-6 sub">下载线程、更新、日志与说明</p>
+    </div>
   </div>
-  <div class="card">
-    <h3>应用更新 <button id="btnUpdateCheck" class="small">检查更新</button></h3>
-    <label class="field"><span>更新镜像前缀(可选)</span><input id="setMirror" placeholder="留空 = 自动尝试反代 + GitHub 直连"></label>
-    <div id="updateMsg" class="info">点右上「检查更新」检测新版本</div>
-    <div class="bar hidden" id="updBar"><i style="width:0%"></i></div>
-  </div>
-  <div class="card">
-    <h3>运行日志 <button id="btnCopyLog" class="small">一键复制</button></h3>
-    <pre id="logview">加载中…</pre>
-  </div>
-  <div class="card guide">
-    <h3>📖 使用教程(操作步骤)</h3>
-    <ol>
-      <li><b>登录网盘</b>:「账号」页选夸克/UC/阿里/迅雷/百度 → 点「登录」→ 应用内完成登录后点右上角<b>「完成登录」</b>。</li>
-      <li><b>粘贴解析</b>:「下载」页粘贴分享链接(有提取码就填)→ 点<b>「解析」</b>。</li>
-      <li><b>选择文件</b>:勾选文件(文件夹点进再选),可用「全选 / 清空」;目录只有文件夹时点全选会有提示。</li>
-      <li><b>开始下载</b>:点<b>「下载选中」</b>→ 到「任务」页看速度与进度,可暂停 / 恢复 / 取消。</li>
-      <li><b>查找文件</b>:文件保存在手机「下载/GeZi」目录,首页顶部目录条与任务卡片都显示<b>完整路径,可一键复制</b>。</li>
-      <li><b>调优</b>:「设置」页可改保存目录、并发任务数、各网盘线程数;下载慢可适当调低线程。</li>
-      <li><b>常见问题</b>:提示登录失效 → 重新进对应网盘登录页点「完成登录」;401 会自动重试一次,仍失败再重登。</li>
+
+  <section class="card">
+    <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-download-simple"/></svg>下载设置</h3>
+    <div class="field-stack">
+      <label class="field" for="setOutDir">
+        <span class="field-label caption-4">保存目录</span>
+        <input id="setOutDir" autocomplete="off" placeholder="留空 = 公共下载/GeZi" />
+      </label>
+      <div class="grid-2">
+        <label class="field" for="setConc"><span class="field-label caption-4">并发任务数</span><input id="setConc" type="number" inputmode="numeric" min="1" max="8" /></label>
+        <label class="field" for="setQ"><span class="field-label caption-4">夸克线程</span><input id="setQ" type="number" inputmode="numeric" min="8" max="512" /></label>
+        <label class="field" for="setU"><span class="field-label caption-4">UC 线程</span><input id="setU" type="number" inputmode="numeric" min="8" max="256" /></label>
+        <label class="field" for="setA"><span class="field-label caption-4">阿里线程</span><input id="setA" type="number" inputmode="numeric" min="4" max="64" /></label>
+        <label class="field" for="setX"><span class="field-label caption-4">迅雷线程</span><input id="setX" type="number" inputmode="numeric" min="4" max="32" /></label>
+        <label class="field" for="setB"><span class="field-label caption-4">百度线程</span><input id="setB" type="number" inputmode="numeric" min="4" max="64" /></label>
+      </div>
+      <label class="switch-row" for="setStrict">
+        <span class="switch-copy">
+          <span class="title-4">严格校验</span>
+          <span class="caption-5 sub">全量哈希比对，更稳更慢</span>
+        </span>
+        <input id="setStrict" type="checkbox" class="switch" />
+      </label>
+      <button id="btnSaveSet" class="btn btn-primary btn-block" type="button">保存设置</button>
+      <div id="setMsg" class="info hidden"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-cloud-arrow-down"/></svg>应用更新</h3>
+    <div class="field-stack">
+      <label class="field" for="setMirror">
+        <span class="field-label caption-4">更新镜像前缀（可选）</span>
+        <input id="setMirror" autocomplete="off" placeholder="留空 = 自动尝试反代 + GitHub 直连" />
+      </label>
+      <button id="btnUpdateCheck" class="btn btn-secondary btn-block" type="button"><svg class="ic" aria-hidden="true"><use href="#i-arrow-clockwise"/></svg><span class="lbl">检查更新</span></button>
+      <div id="updateMsg" class="info">点「检查更新」检测新版本</div>
+      <div class="bar hidden" id="updBar"><i style="transform:scaleX(0)"></i></div>
+    </div>
+  </section>
+
+  <section class="card" id="logCard">
+    <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-scroll"/></svg>运行日志</h3>
+    <div class="field-stack">
+      <pre id="logview" class="logview">加载中…</pre>
+      <button id="btnCopyLog" class="btn btn-secondary btn-block" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="lbl">一键复制</span></button>
+    </div>
+  </section>
+
+  <section class="card guide">
+    <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-book-open"/></svg>使用教程</h3>
+    <ol class="steps">
+      <li><b>登录网盘</b>：「账号」页选夸克 / UC / 阿里 / 迅雷 / 百度 → 点「登录」→ 应用内完成登录后点右上角「完成登录」。</li>
+      <li><b>粘贴解析</b>：「下载」页粘贴分享链接（有提取码就填）→ 点「解析」。</li>
+      <li><b>选择文件</b>：勾选文件（文件夹点进再选），可用「全选 / 清空」；目录只有文件夹时点全选会有提示。</li>
+      <li><b>开始下载</b>：点「下载选中」→ 到「任务」页看速度与进度，可暂停 / 继续 / 取消。</li>
+      <li><b>查找文件</b>：文件保存在手机「下载/GeZi」目录，首页顶部目录条与任务卡片都显示<b>完整路径，可一键复制</b>。</li>
+      <li><b>调优</b>：「设置」页可改保存目录、并发任务数、各网盘线程数；下载慢可适当调低线程。</li>
+      <li><b>常见问题</b>：提示登录失效 → 重新进对应网盘登录页点「完成登录」；401 会自动重试一次，仍失败再重登。</li>
     </ol>
-  </div>
-  <div class="card">
-    <h3>📜 更新日志 <button id="btnChlog" class="small">展开</button></h3>
-    <div id="chlog" class="hidden">
+  </section>
+
+  <section class="card">
+    <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-list-bullets"/></svg>更新日志
+      <button id="btnChlog" class="acc-btn" type="button" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-caret-down"/></svg><span class="lbl">展开</span></button>
+    </h3>
+    <div id="chlog" class="chlog hidden">
     <div class="cl"><b>v1.3.34</b> · 合入 issue#3(aidawangzero 第二批):下载任务注入 CookieProvider 实时读账号 Cookie;夸克/UC 续期 CookieChanged 即落盘;取消保护 Cancelling 状态+RefreshLinkAsync 可中断+允许直接移除 Cancelling;移除未完成任务自动清理半成品/分片/空目录;导入 Cookie 缺 __pus 提醒。</div>
     <div class="cl"><b>v1.3.33</b> · 按报告人实测修复:tplconfig fields 改逗号形 sign,timestamp 并带 app_id(JSON数组形被服务端忽略)、sign/ts 成对同源覆盖(之前 ts=0 就是混源坑);列表翻页上限20→3(无 dlink 字段,省24秒)。</div>
     <div class="cl"><b>v1.3.32</b> · 从官方 ajaxSend 钩子挖出真相:新版 download/sharedownload 要的不是 sign 而是 jsToken+logid(钩子只给这两个 API 注入 &jsToken=window.jsToken &logid=base64(BAIDUID))——ScrapeJs 抓 jt、C# 算 logid、两接口注入;列表首项字段日志改只打一次。</div>
@@ -143,118 +268,136 @@
     <div class="cl"><b>v1.1.0</b> · 应用图标;开源仓库与文档(README / NOTICE / LICENSE,AGPL-3.0)。</div>
     <div class="cl"><b>v1.0</b> · 首个版本:四网盘解析下载、下载目录指示、首启权限引导、使用前须知与开源声明。</div>
     </div>
-  </div>
-  <div class="card about">
-    <h3>关于 / 开源声明</h3>
-    <p>版本 1.3.34 · 本应用完全离线本地运行,数据不上传。</p>
-    <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有。</p>
-    <p>请仅下载你有权保存的内容,因使用产生的后果由使用者自行承担;本应用与各网盘官方无关联。</p>
-    <p class="pv"><a href="#" id="btnPrivacy2" style="text-align:left">查看完整隐私政策 →</a></p>
-  </div>
+  </section>
+
+  <section class="card about">
+    <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>关于 / 开源声明</h3>
+    <div>
+      <p>版本 1.3.34 · 本应用完全离线本地运行，数据不上传。</p>
+      <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>（AGPL-3.0）二次开发，桌面版版权归原作者所有。</p>
+      <p>请仅下载你有权保存的内容，因使用产生的后果由使用者自行承担；本应用与各网盘官方无关联。</p>
+      <a href="#" id="btnPrivacy2" class="link-row">查看完整隐私政策<svg class="ic" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
+    </div>
+  </section>
 </main>
 
 <div id="firstLaunch" class="modal hidden">
-  <div class="sheet">
-    <h2>使用前须知</h2>
-    <div class="sec">
-      <h4>🔒 隐私说明</h4>
-      <p>本应用完全在本机运行,解析与下载均直连各网盘官方服务器,不经过任何第三方中转。</p>
-      <p>你的账号 Cookie / 令牌仅保存在本机应用私有目录,卸载即删除,<b>不会上传到任何服务器</b>。</p>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="使用前须知">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h2 class="heading-6">使用前须知</h2>
+    <div class="sheet-body">
+      <section class="sec">
+        <h4 class="title-4"><svg class="ic" aria-hidden="true"><use href="#i-lock-key"/></svg>隐私说明</h4>
+        <p>本应用完全在本机运行，解析与下载均直连各网盘官方服务器，不经过任何第三方中转。</p>
+        <p>你的账号 Cookie / 令牌仅保存在本机应用私有目录，卸载即删除，<b>不会上传到任何服务器</b>。</p>
+      </section>
+      <section class="sec">
+        <h4 class="title-4"><svg class="ic" aria-hidden="true"><use href="#i-warning"/></svg>风险提示</h4>
+        <p>请仅下载你有权保存的内容。因使用本工具产生的一切后果（账号风控、版权争议等）由使用者自行承担。</p>
+        <p>本应用与夸克 / UC / 阿里 / 迅雷 / 百度等网盘官方无任何关联。</p>
+      </section>
+      <section class="sec">
+        <h4 class="title-4"><svg class="ic" aria-hidden="true"><use href="#i-scales"/></svg>免责声明</h4>
+        <p>本软件按「现状」提供，不作任何明示或默示担保；因使用本软件下载或传播任何内容所引发的法律责任、账号风控与版权纠纷，均由使用者本人承担，与本应用开发者无关。</p>
+      </section>
+      <section class="sec">
+        <h4 class="title-4"><svg class="ic" aria-hidden="true"><use href="#i-bird"/></svg>开源声明</h4>
+        <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a> 二次开发，遵循 <b>AGPL-3.0</b> 协议，桌面版版权归原作者所有。</p>
+      </section>
+      <a href="#" id="btnPrivacy1" class="link-row">查看完整隐私政策<svg class="ic" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
     </div>
-    <div class="sec">
-      <h4>⚠️ 风险提示</h4>
-      <p>请仅下载你有权保存的内容。因使用本工具产生的一切后果(账号风控、版权争议等)由使用者自行承担。</p>
-      <p>本应用与夸克 / UC / 阿里 / 迅雷 / 百度等网盘官方无任何关联。</p>
-    </div>
-    <div class="sec">
-      <h4>📋 免责声明</h4>
-      <p>本软件按「现状」提供,不作任何明示或默示担保;因使用本软件下载或传播任何内容所引发的法律责任、账号风控与版权纠纷,均由使用者本人承担,与本应用开发者无关。</p>
-    </div>
-    <div class="sec">
-      <h4>📜 开源声明</h4>
-      <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a> 二次开发,遵循 <b>AGPL-3.0</b> 协议,桌面版版权归原作者所有。</p>
-    </div>
-    <p class="pv"><a href="#" id="btnPrivacy1">查看完整隐私政策 →</a></p>
-    <button id="btnAgree" class="primary wide">我已阅读并同意,开始使用</button>
+    <button id="btnAgree" class="btn btn-primary btn-block" type="button">我已阅读并同意，开始使用</button>
   </div>
 </div>
 
 <div id="updModal" class="modal hidden">
-  <div class="sheet">
-    <h2>发现新版本 🚀</h2>
-    <div class="sec">
-      <p id="updModalMsg">正在检查…</p>
-    </div>
-    <button id="btnUpdGo" class="primary wide">立即更新</button>
-    <button id="btnUpdLater" class="wide" style="margin-top:8px">暂不（此版本不再提醒）</button>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="发现新版本">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h2 class="heading-6">发现新版本</h2>
+    <p id="updModalMsg" class="body-6 sub sheet-msg">正在检查…</p>
+    <button id="btnUpdGo" class="btn btn-primary btn-block" type="button">立即更新</button>
+    <button id="btnUpdLater" class="btn btn-secondary btn-block" type="button">暂不（此版本不再提醒）</button>
   </div>
 </div>
 
-<nav>
-  <i id="navInd"></i>
-  <a data-p="home" class="on"><span class="ic">📥</span>下载</a>
-  <a data-p="tasks"><span class="ic">📋</span>任务</a>
-  <a data-p="acct"><span class="ic">👤</span>账号</a>
-  <a data-p="set"><span class="ic">⚙️</span>设置</a>
+<nav class="dock" aria-label="主导航">
+  <span class="dock-pill" id="navInd" aria-hidden="true"></span>
+  <a data-p="home" class="dock-tab on" role="tab" tabindex="0" aria-selected="true" aria-current="page">
+    <span class="dock-ic"><svg class="ic" aria-hidden="true"><use href="#i-download-simple"/></svg></span>
+    <span class="dock-label">下载</span>
+  </a>
+  <a data-p="tasks" class="dock-tab" role="tab" tabindex="0" aria-selected="false">
+    <span class="dock-ic"><svg class="ic" aria-hidden="true"><use href="#i-list-checks"/></svg></span>
+    <span class="dock-label">任务</span>
+  </a>
+  <a data-p="acct" class="dock-tab" role="tab" tabindex="0" aria-selected="false">
+    <span class="dock-ic"><svg class="ic" aria-hidden="true"><use href="#i-user-circle"/></svg></span>
+    <span class="dock-label">账号</span>
+  </a>
+  <a data-p="set" class="dock-tab" role="tab" tabindex="0" aria-selected="false">
+    <span class="dock-ic"><svg class="ic" aria-hidden="true"><use href="#i-gear-six"/></svg></span>
+    <span class="dock-label">设置</span>
+  </a>
 </nav>
+
 <div id="privacyView" class="hidden">
   <div class="pvhead">
-    <button id="btnPrivacyBack" class="small">← 返回</button>
-    <h2>隐私政策</h2>
+    <button id="btnPrivacyBack" class="btn btn-sm btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-caret-left"/></svg>返回</button>
+    <h2 class="title-2">隐私政策</h2>
   </div>
   <div class="pvbody">
-    <div class="updated">最后更新:2026-12-04 · 版本 1.1.1</div>
-    <p>欢迎使用<b>「鸽子下载」</b>(以下简称"本应用")。本政策说明我们在你使用本应用时如何处理相关信息。我们坚持<b>最小化收集、纯本地处理</b>原则。</p>
+    <div class="updated">最后更新：2026-12-04 · 版本 1.1.1</div>
+    <p>欢迎使用<b>「鸽子下载」</b>（以下简称"本应用"）。本政策说明我们在你使用本应用时如何处理相关信息。我们坚持<b>最小化收集、纯本地处理</b>原则。</p>
 
     <h3>一、我们收集的信息</h3>
-    <p><b>1. 账号凭证(仅存本机):</b>你在应用内登录网盘时,WebView 会读取该网盘签发的 Cookie / 令牌(如夸克 <code>__pus/__puus</code>、迅雷 <code>pan_token</code> 等)。这些凭证<b>只写入本应用私有目录</b>(<code>/data/data/com.gezi.downloader/files/</code>)的 <code>accounts.json</code>,用于代你访问对应网盘。</p>
-    <p><b>2. 应用设置:</b>保存目录、并发数、线程数等,存于本机 <code>settings.json</code>。</p>
-    <p><b>3. 下载内容:</b>你解析的分享链接、文件名与下载文件本身,仅在本机处理,保存至你指定的目录。</p>
-    <p><b>我们不收集:</b>姓名、手机号、邮箱、设备通讯录、位置信息、使用统计、崩溃日志上传。本应用<b>无任何埋点、统计 SDK 或广告 SDK</b>。</p>
+    <p><b>1. 账号凭证（仅存本机）：</b>你在应用内登录网盘时，WebView 会读取该网盘签发的 Cookie / 令牌（如夸克 <code>__pus/__puus</code>、迅雷 <code>pan_token</code> 等）。这些凭证<b>只写入本应用私有目录</b>（<code>/data/data/com.gezi.downloader/files/</code>）的 <code>accounts.json</code>，用于代你访问对应网盘。</p>
+    <p><b>2. 应用设置：</b>保存目录、并发数、线程数等，存于本机 <code>settings.json</code>。</p>
+    <p><b>3. 下载内容：</b>你解析的分享链接、文件名与下载文件本身，仅在本机处理，保存至你指定的目录。</p>
+    <p><b>我们不收集：</b>姓名、手机号、邮箱、设备通讯录、位置信息、使用统计、崩溃日志上传。本应用<b>无任何埋点、统计 SDK 或广告 SDK</b>。</p>
 
     <h3>二、信息的使用</h3>
     <ul>
-      <li>账号凭证 → 仅用于调用对应网盘官方接口(列目录 / 取直链 / 下载);</li>
-      <li>下载请求 → <b>直连各网盘官方服务器</b>(pan.quark.cn、drive.uc.cn、www.alipan.com、pan.xunlei.com 等),不经任何第三方中转;</li>
-      <li>设置与日志 → 仅用于本机功能呈现,日志只保存在内存与本机页面中。</li>
+      <li>账号凭证 → 仅用于调用对应网盘官方接口（列目录 / 取直链 / 下载）；</li>
+      <li>下载请求 → <b>直连各网盘官方服务器</b>（pan.quark.cn、drive.uc.cn、www.alipan.com、pan.xunlei.com 等），不经任何第三方中转；</li>
+      <li>设置与日志 → 仅用于本机功能呈现，日志只保存在内存与本机页面中。</li>
     </ul>
 
     <h3>三、信息的存储与安全</h3>
     <ul>
-      <li>所有数据存储于<b>应用沙盒私有目录</b>,受 Android 系统级隔离保护;</li>
-      <li>凭证文件不做云端同步、不备份到外部;</li>
-      <li>应用内本地 API 仅监听 <code>127.0.0.1</code>(本机回环),外部设备无法访问;</li>
+      <li>所有数据存储于<b>应用沙盒私有目录</b>，受 Android 系统级隔离保护；</li>
+      <li>凭证文件不做云端同步、不备份到外部；</li>
+      <li>应用内本地 API 仅监听 <code>127.0.0.1</code>（本机回环），外部设备无法访问；</li>
       <li>卸载应用即删除全部账号与设置数据。</li>
     </ul>
 
     <h3>四、权限用途</h3>
     <ul>
-      <li><b>互联网</b>:解析分享、获取直链、执行下载;</li>
-      <li><b>所有文件访问</b>:向公共下载目录写入文件(可在系统设置中随时关闭,关闭后仅能下载至应用私有目录);</li>
-      <li><b>通知</b>:展示下载进度与完成提醒,可拒绝。</li>
+      <li><b>互联网</b>：解析分享、获取直链、执行下载；</li>
+      <li><b>所有文件访问</b>：向公共下载目录写入文件（可在系统设置中随时关闭，关闭后仅能下载至应用私有目录）；</li>
+      <li><b>通知</b>：展示下载进度与完成提醒，可拒绝。</li>
     </ul>
 
     <h3>五、信息的共享与转让</h3>
-    <p>我们<b>不会出售</b>你的信息,也<b>不会与任何第三方共享</b>——唯一的"接收方"是你自己访问的网盘官方服务器。法律法规要求披露的情形除外。</p>
+    <p>我们<b>不会出售</b>你的信息，也<b>不会与任何第三方共享</b>。唯一的"接收方"是你自己访问的网盘官方服务器。法律法规要求披露的情形除外。</p>
 
     <h3>六、你的权利</h3>
     <ul>
-      <li><b>查看/清除凭证</b>:设置页可随时退出登录,或在系统「应用信息 → 存储」中清除数据;</li>
-      <li><b>拒绝授权</b>:拒绝存储/通知权限不影响核心解析功能;</li>
-      <li><b>导出与删除</b>:你可随时删除下载目录中的文件。</li>
+      <li><b>查看 / 清除凭证</b>：设置页可随时退出登录，或在系统「应用信息 → 存储」中清除数据；</li>
+      <li><b>拒绝授权</b>：拒绝存储 / 通知权限不影响核心解析功能；</li>
+      <li><b>导出与删除</b>：你可随时删除下载目录中的文件。</li>
     </ul>
 
     <h3>七、未成年人保护</h3>
-    <p>本应用不面向 14 周岁以下未成年人,亦不故意收集其信息。若监护人发现未成年人向我们提供了信息,可通过下方联系方式告知,我们将尽快删除。</p>
+    <p>本应用不面向 14 周岁以下未成年人，亦不故意收集其信息。若监护人发现未成年人向我们提供了信息，可通过下方联系方式告知，我们将尽快删除。</p>
 
     <h3>八、政策的更新</h3>
-    <p>政策如有实质变更,将在应用内「使用前须知」或本页面显著位置提示。继续使用视为接受更新后的政策。</p>
+    <p>政策如有实质变更，将在应用内「使用前须知」或本页面显著位置提示。继续使用视为接受更新后的政策。</p>
 
     <h3>九、开源与第三方声明</h3>
-    <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>(AGPL-3.0)二次开发,桌面版版权归原作者所有;本应用不含第三方统计/广告组件。</p>
+    <p>本应用基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>（AGPL-3.0）二次开发，桌面版版权归原作者所有；本应用不含第三方统计 / 广告组件。</p>
 
     <h3>十、联系我们</h3>
-    <p>对本政策有疑问、建议或投诉,请通过 GitHub Issues 联系:<br>
+    <p>对本政策有疑问、建议或投诉，请通过 GitHub Issues 联系：<br>
     <a href="https://github.com/Honest16888/GeZi-Android/issues" target="_blank" rel="noopener">github.com/Honest16888/GeZi-Android/issues</a></p>
   </div>
 </div>
@@ -262,16 +405,16 @@
 <div id="playerOv" class="hidden">
   <div class="plbox">
     <div class="pltop">
-      <span id="plName"></span>
-      <button id="plExt" class="small">外部播放</button>
-      <button id="plClose" class="small">✕ 关闭</button>
+      <span id="plName" class="title-4"></span>
+      <button id="plExt" class="btn btn-sm btn-secondary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-arrow-square-out"/></svg>外部播放</button>
+      <button id="plClose" class="btn btn-sm btn-ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>关闭</button>
     </div>
     <video id="player" controls playsinline webkit-playsinline></video>
-    <div class="plnote" id="plNote">边下边播:进度条可拖,未下到的位置会自动等待</div>
+    <div class="plnote caption-5" id="plNote">边下边播：进度条可拖，未下到的位置会自动等待</div>
   </div>
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>
 </html>
