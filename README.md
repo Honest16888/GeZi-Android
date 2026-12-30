@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.4.1**（versionCode 49）
+当前版本：**v1.4.2**（versionCode 50）
 
 ---
 
@@ -49,7 +49,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.1.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.1/GeZiMobile-v1.4.1.apk)（约 37 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.2.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.2/GeZiMobile-v1.4.2.apk)（约 37 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -151,6 +151,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.2 | 2026-12 | 修复115在账号页不可见：State/复核两处硬编码数组补 Pan115 |
 | v1.4.1 | 2026-12 | 新增115网盘（六网盘）：复用上游 Pan115Client，解析/登录/线程/测速打通 |
 | v1.4.0 | 2026-12 | 同步上游 v2.5.0（202 提交）：卡99%/暂停建连/续传卡顿/无限重试/夸克线程硬顶/账号污染等引擎修复 |
 | v1.3.37 | 2026-12 | 修复取链失败任务表无痕（#6）：失败落 Failed 任务卡并显示错误原因 |

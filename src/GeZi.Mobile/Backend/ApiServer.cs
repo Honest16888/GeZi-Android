@@ -49,7 +49,7 @@ public static class ApiServer
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
             await System.Threading.Tasks.Task.Delay(3000);
-            foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu })
+            foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu, PanKind.Pan115 })
             {
                 if (!AccountStore.IsLoggedIn(k)) continue;
                 try
@@ -567,7 +567,7 @@ public static class ApiServer
 
     static object State()
     {
-        var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu };
+        var kinds = new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu, PanKind.Pan115 };
         return new
         {
             accounts = kinds.Select(k => new

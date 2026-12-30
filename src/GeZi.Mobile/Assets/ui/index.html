@@ -224,6 +224,7 @@
       <button id="btnChlog" class="acc-btn" type="button" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-caret-down"/></svg><span class="lbl">展开</span></button>
     </h3>
     <div id="chlog" class="chlog hidden">
+    <div class="cl"><b>v1.4.2</b> · 修复115在账号页不可见(#后续反馈):State 账号列表与启动登录态复核两处硬编码五网盘数组补上 Pan115——115行/登录按钮/测速随即可用。</div>
     <div class="cl"><b>v1.4.1</b> · 新增115网盘接入(六网盘):复用上游 Pan115Client(IPanProvider)——链接解析走 PanUrlParser、账号/登录(web.115.com 抓 UID Cookie)/线程设置/测速全部打通;默认32线程。另修复应用内更新下载慢:下载改多路竞速(自定义镜像+反代+直链同时开跑,谁先吐数据用谁),慢镜像不再占满等待。</div>
     <div class="cl"><b>v1.4.0</b> · 同步上游 GeZi-downloader v2.5.0(202 个提交):修复卡99%收尾、暂停后不再建连、续传卡顿(并发取链/日志异步/state.json 合并写)、长度不符无限重试循环、夸克512线程被硬顶256、账号互相污染与续期写回等引擎/账号问题;新增 DiskMedia/H2ChunkTransport 移动端垫片。</div>
     <div class="cl"><b>v1.3.37</b> · 修复取链失败任务表无痕(#6):取链失败/无直链时先落一条 Failed 任务(任务卡显示红色错误原因,可移除),不再只弹 toast 就消失。</div>
@@ -279,7 +280,7 @@
   <section class="card about">
     <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>关于 / 开源声明</h3>
     <div>
-      <p>版本 1.4.1 · 本应用完全离线本地运行，数据不上传。</p>
+      <p>版本 1.4.2 · 本应用完全离线本地运行，数据不上传。</p>
       <p>基于开源项目 <a href="https://github.com/huaotem-bot/GeZi-downloader" target="_blank" rel="noopener">GeZi-downloader</a>（AGPL-3.0）二次开发，桌面版版权归原作者所有。</p>
       <p>请仅下载你有权保存的内容，因使用产生的后果由使用者自行承担；本应用与各网盘官方无关联。</p>
       <a href="#" id="btnPrivacy2" class="link-row">查看完整隐私政策<svg class="ic" aria-hidden="true"><use href="#i-caret-right"/></svg></a>
