@@ -121,6 +121,8 @@ public static class DownloadService
         var snap = _tasks.GetOrAdd(u.Job.Id, _ => new TaskSnapshot { Id = u.Job.Id, Name = u.Job.Name });
         if (snap.State == "Cancelled" && u.State != JobState.Cancelled) return;
         if (snap.State == "Cancelling" && u.State != JobState.Cancelled && u.State != JobState.Failed) return;
+        // 已暂停：引擎暂停后不会再报状态帧，残留/在途的 Downloading 帧也不能把状态翻回去。
+        if (snap.State == "Paused" && u.State == JobState.Downloading) return;
         snap.State = u.State.ToString();
         snap.Dest = u.Job.Dest;
         snap.Size = u.Job.Pending?.Size ?? snap.Size;
@@ -440,15 +442,46 @@ public static class DownloadService
         if (live > 0) LogStore.I("已恢复 " + live + " 个未完成任务(点「继续」断点续传)");
     }
 
+    /// <summary>暂停：引擎 PauseToken 挂起分片读取（真正停止传输），并立刻把内存快照切到 Paused。
+    /// 引擎暂停期间不再上报状态帧（只在恢复后继续报 Downloading），所以状态必须由这里落，
+    /// 否则 /api/tasks 一直返回 Downloading，UI 表现为点了暂停没反应、按钮不变成「继续」。</summary>
     public static void Pause(string id)
     {
         if (_jobs.TryGetValue(id, out var j)) { try { j.PauseJob(); } catch { } }
-        if (_saved.TryGetValue(id, out var sv)) { sv.State = "Paused"; Persist(); }
+        TaskSnapshot snap = null;
+        _tasks.TryGetValue(id, out snap);
+        if (snap != null && (snap.State == "Downloading" || snap.State == "Queued"))
+        {
+            snap.State = "Paused";
+            snap.Speed = 0;
+        }
+        if (_saved.TryGetValue(id, out var sv) && (sv.State == "Downloading" || sv.State == "Queued" || sv.State == "Paused"))
+        {
+            sv.State = "Paused";
+            if (snap != null) sv.Done = snap.Done;
+            Persist();
+        }
     }
 
+    /// <summary>继续：先把快照切回 Downloading（不必等引擎下一帧），再唤醒 PauseToken。
+    /// 没有存活 job 的(重启后恢复的)任务走 ResumeRestoredAsync 重建。</summary>
     public static void Resume(string id)
     {
-        if (_jobs.TryGetValue(id, out var j)) { try { j.ResumeJob(); } catch { } return; }
+        if (_jobs.TryGetValue(id, out var j))
+        {
+            if (_tasks.TryGetValue(id, out var snap) && snap.State == "Paused")
+            {
+                snap.State = "Downloading";
+                snap.Error = "";
+                if (_saved.TryGetValue(id, out var sv) && sv.State == "Paused")
+                {
+                    sv.State = "Downloading";
+                    Persist();
+                }
+            }
+            try { j.ResumeJob(); } catch { }
+            return;
+        }
         if (_saved.TryGetValue(id, out var rec) && rec != null)
             _ = ResumeRestoredAsync(id, rec);
     }
