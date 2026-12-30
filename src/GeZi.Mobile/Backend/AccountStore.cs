@@ -17,6 +17,7 @@ public class AccountRecord
     public string CaptchaToken { get; set; } = "";
     public string DeviceId { get; set; } = "";
     public string BaiduCookie { get; set; } = "";
+    public string Pan115Cookie { get; set; } = "";
     public string BaiduUa { get; set; } = "";
     public string BaiduToken { get; set; } = "";
     public string Name { get; set; } = "";
@@ -110,6 +111,7 @@ public static class AccountStore
             PanKind.Aliyun => !string.IsNullOrWhiteSpace(r.RefreshToken) || !string.IsNullOrWhiteSpace(r.AccessToken),
             PanKind.Xunlei => !string.IsNullOrWhiteSpace(r.PanToken),
             ExtraPan.Baidu => HasBdu(r.BaiduCookie),
+            PanKind.Pan115 => !string.IsNullOrWhiteSpace(r.Pan115Cookie) && r.Pan115Cookie.Contains("UID="),
             _ => false,
         };
     }
@@ -137,6 +139,7 @@ public static class AccountStore
             AccessToken = r.AccessToken ?? "",
             PanToken = r.PanToken ?? "",
             CaptchaToken = r.CaptchaToken ?? "",
+            Pan115Cookie = r.Pan115Cookie ?? "",
             DeviceId = r.DeviceId ?? "",
         };
     }

@@ -209,6 +209,7 @@ public static class DownloadService
             PanKind.Xunlei => "",
             PanKind.Uc => AccountStore.Get(PanKind.Uc)?.UcCookie ?? "",
             ExtraPan.Baidu => AccountStore.Get(ExtraPan.Baidu)?.BaiduCookie ?? "",
+            PanKind.Pan115 => AccountStore.Get(PanKind.Pan115)?.Pan115Cookie ?? "",
             _ => AccountStore.Get(PanKind.Quark)?.QuarkCookie ?? "",
         };
         var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -221,6 +222,7 @@ public static class DownloadService
             PanKind.Aliyun => Math.Max(4, settings.ThreadsAliyun),
             PanKind.Xunlei => Math.Max(4, settings.ThreadsXunlei),
             ExtraPan.Baidu => Math.Max(4, settings.ThreadsBaidu),
+            PanKind.Pan115 => Math.Max(4, settings.Threads115),
             _ => Math.Max(8, settings.ThreadsQuark),
         };
         long floor = kind switch
@@ -318,6 +320,7 @@ public static class DownloadService
             PanKind.Xunlei => "",
             PanKind.Uc => AccountStore.Get(PanKind.Uc)?.UcCookie ?? "",
             ExtraPan.Baidu => AccountStore.Get(ExtraPan.Baidu)?.BaiduCookie ?? "",
+            PanKind.Pan115 => AccountStore.Get(PanKind.Pan115)?.Pan115Cookie ?? "",
             _ => AccountStore.Get(PanKind.Quark)?.QuarkCookie ?? "",
         };
         var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -329,6 +332,7 @@ public static class DownloadService
             PanKind.Aliyun => Math.Max(4, settings.ThreadsAliyun),
             PanKind.Xunlei => Math.Max(4, settings.ThreadsXunlei),
             ExtraPan.Baidu => Math.Max(4, settings.ThreadsBaidu),
+            PanKind.Pan115 => Math.Max(4, settings.Threads115),
             _ => Math.Max(8, settings.ThreadsQuark),
         };
         long floor = kind switch

@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.0";
+    public const string Version = "1.4.1";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -142,34 +142,73 @@ public static class UpdateService
             candidates.Add(apkUrl);
 
             var path = Path.Combine(Platform.DataDir, "update.apk");
-            string lastErr = "";
+
+            // 竞速下载：全部候选同时开跑，谁先吐出数据用谁 —— 修复「应用内更新下载慢」
+            // （此前串行逐个试镜像，慢镜像会白白占满等待时间）
+            var owns = new List<CancellationTokenSource>();
+            var tasks = new List<Task<(string url, HttpResponseMessage resp, Stream stream, byte[] first, int n, CancellationTokenSource own)>>();
             foreach (var u in candidates)
             {
-                try
+                var own = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                own.CancelAfter(TimeSpan.FromSeconds(180));
+                owns.Add(own);
+                var url = u;
+                tasks.Add(Task.Run(async () =>
                 {
-                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    cts.CancelAfter(TimeSpan.FromSeconds(180));
-                    using var req = new HttpRequestMessage(HttpMethod.Get, u);
+                    var req = new HttpRequestMessage(HttpMethod.Get, url);
                     req.Headers.TryAddWithoutValidation("User-Agent", "GeZiMobile-Updater");
-                    using var resp = _dlHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).GetAwaiter().GetResult();
+                    var resp = await _dlHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, own.Token).ConfigureAwait(false);
                     if (!resp.IsSuccessStatusCode)
                     {
-                        lastErr = Short(u) + " → HTTP " + (int)resp.StatusCode;
-                        continue;
+                        resp.Dispose();
+                        throw new Exception("HTTP " + (int)resp.StatusCode);
                     }
+                    var stream = await resp.Content.ReadAsStreamAsync(own.Token).ConfigureAwait(false);
+                    var buf = new byte[81920];
+                    int read = 0;
+                    while (read == 0)
+                        read = await stream.ReadAsync(buf.AsMemory(), own.Token).ConfigureAwait(false);
+                    return (url, resp, stream, buf, read, own);
+                }, own.Token));
+            }
+
+            (string url, HttpResponseMessage resp, Stream stream, byte[] first, int n, CancellationTokenSource own)? winner = null;
+            var pending = new List<Task<(string url, HttpResponseMessage resp, Stream stream, byte[] first, int n, CancellationTokenSource own)>>(tasks);
+            string lastErr = "";
+            while (pending.Count > 0 && winner == null)
+            {
+                var t = Task.WhenAny(pending).GetAwaiter().GetResult();
+                pending.Remove(t);
+                if (t.IsCompletedSuccessfully) winner = t.Result;
+                else lastErr += (t.Exception?.GetBaseException().Message ?? "未知错误") + "; ";
+            }
+            if (winner == null)
+            {
+                foreach (var o in owns) try { o.Dispose(); } catch { }
+                return new CheckResult { ok = false, error = lastErr.Length > 0 ? "所有下载源都失败了：" + lastErr : "下载已取消" };
+            }
+            foreach (var o in owns)
+                if (!ReferenceEquals(o, winner.Value.own)) try { o.Cancel(); } catch { }
+
+            var w = winner.Value;
+            LogStore.I("[更新] 竞速胜出: " + Short(w.url) + "（共 " + tasks.Count + " 路同时探测）");
+            try
+            {
+                using (w.resp)
+                using (w.stream)
+                {
                     lock (_progLock)
                     {
                         _prog.active = true;
-                        _prog.downloaded = 0;
-                        _prog.total = resp.Content.Headers.ContentLength ?? 0;
-                        _prog.mirror = Short(u);
+                        _prog.downloaded = w.n;
+                        _prog.total = w.resp.Content.Headers.ContentLength ?? 0;
+                        _prog.mirror = Short(w.url);
                     }
                     using var fs = File.Create(path);
-                    using var s = resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
-                    var buf = new byte[81920];
+                    var buf = w.first;
                     long total = 0, lastLog = 0;
-                    int n;
-                    while ((n = s.ReadAsync(buf, 0, buf.Length, cts.Token).GetAwaiter().GetResult()) > 0)
+                    int n = w.n;
+                    while (n > 0)
                     {
                         fs.Write(buf, 0, n);
                         total += n;
@@ -177,28 +216,26 @@ public static class UpdateService
                         if (total - lastLog >= 5 * 1024 * 1024)
                         {
                             lastLog = total;
-                            LogStore.I("[更新] 已下载 " + (total / 1024 / 1024) + "MB ← " + Short(u));
+                            LogStore.I("[更新] 已下载 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
                         }
+                        n = w.stream.ReadAsync(buf.AsMemory(), w.own.Token).GetAwaiter().GetResult();
                     }
                     fs.Flush();
+                    foreach (var o in owns) try { o.Dispose(); } catch { }
                     if (fs.Length < 1_000_000)
-                    {
-                        lastErr = Short(u) + " → 文件过小(" + fs.Length + "B，疑似错误页)";
-                        continue;
-                    }
-                    LogStore.I("[更新] 下载完成 " + (total / 1024 / 1024) + "MB ← " + Short(u));
-                    return new CheckResult { ok = true, apkPath = path, usedMirror = u };
-                }
-                catch (OperationCanceledException)
-                {
-                    return new CheckResult { ok = false, error = "下载已取消" };
-                }
-                catch (Exception ex)
-                {
-                    lastErr = Short(u) + " → " + ex.GetBaseException().Message;
+                        return new CheckResult { ok = false, error = "文件过小(" + fs.Length + "B，疑似错误页)" };
+                    LogStore.I("[更新] 下载完成 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
+                    return new CheckResult { ok = true, apkPath = path, usedMirror = w.url };
                 }
             }
-            return new CheckResult { ok = false, error = "所有下载源都失败了：" + lastErr };
+            catch (OperationCanceledException)
+            {
+                return new CheckResult { ok = false, error = "下载已取消" };
+            }
+            catch (Exception ex)
+            {
+                return new CheckResult { ok = false, error = ex.GetBaseException().Message };
+            }
         }
         catch (Exception ex)
         {

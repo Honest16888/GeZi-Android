@@ -414,6 +414,7 @@ public static class ApiServer
             (2, "https://www.alipan.com/"),
             (3, "https://pan.xunlei.com/"),
             (4, "https://pan.baidu.com/"),
+            (5, "https://115.com/"),
         };
         string url = null;
         foreach (var t in targets) if (t.k == kind) url = t.url;
@@ -745,6 +746,7 @@ public static class ApiServer
         if (kind == PanKind.Quark) rec.QuarkCookie = cookie;
         else if (kind == PanKind.Uc) rec.UcCookie = cookie;
         else if (kind == ExtraPan.Baidu) rec.BaiduCookie = cookie;
+        else if (kind == PanKind.Pan115) rec.Pan115Cookie = cookie;
         else rec.QuarkCookie = cookie;
     }
 

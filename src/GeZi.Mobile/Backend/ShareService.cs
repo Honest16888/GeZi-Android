@@ -55,6 +55,15 @@ public static class ShareService
             return new PanShareRef { Kind = ExtraPan.Baidu, ShareId = bm.Groups[1].Value, RawUrl = t, Passcode = pass };
         }
         var share = PanUrlParser.Parse(t);
+        if (share == null)
+        {
+            try
+            {
+                var up = PanUrlParser.Parse(t);
+                if (up != null && up.Kind == PanKind.Pan115) share = up;
+            }
+            catch { }
+        }
         if (share == null) throw new Exception("无法识别的分享链接");
         return share;
     }

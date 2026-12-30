@@ -26,6 +26,7 @@ public class LoginActivity : Activity
         PanKind.Uc => "https://drive.uc.cn/",
         PanKind.Aliyun => "https://www.alipan.com/drive",
         PanKind.Xunlei => "https://pan.xunlei.com/",
+        PanKind.Pan115 => "https://web.115.com/",
         ExtraPan.Baidu => "https://pan.baidu.com/",
         _ => "https://pan.quark.cn/",
     };
@@ -418,6 +419,21 @@ public class LoginActivity : Activity
                         return;
                     }
                     RunBaiduProbe();
+                    return;
+                }
+                case PanKind.Pan115:
+                {
+                    var ck115 = "";
+                    try { if (!string.IsNullOrEmpty(_web.Url) && _web.Url.StartsWith("http")) ck115 = CookieManager.Instance.GetCookie(_web.Url) ?? ""; } catch { }
+                    if (ck115.IndexOf("UID=") < 0)
+                    {
+                        _hint.Text = "未检测到登录态（Cookie 缺 UID），请完成登录后重试";
+                        return;
+                    }
+                    var rec115 = AccountStore.Get(PanKind.Pan115) ?? new AccountRecord();
+                    rec115.Pan115Cookie = ck115;
+                    AccountStore.Save(PanKind.Pan115, rec115);
+                    ValidateAndFinish("Cookie 已保存，校验中…");
                     return;
                 }
                 case PanKind.Aliyun:

@@ -2,8 +2,8 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const KINDS = ['夸克网盘', 'UC网盘', '阿里云盘', '迅雷云盘', '百度网盘'];
-const ACCT_MARK = ['夸', 'UC', '阿', '迅', '百'];
+const KINDS = ['夸克网盘', 'UC网盘', '阿里云盘', '迅雷云盘', '百度网盘', '115网盘'];
+const ACCT_MARK = ['夸', 'UC', '阿', '迅', '百', '115'];
 const icon = name => '<svg class="ic" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
 
 let share = null;          // {kind,shareId,passcode,rawUrl,startFid}
@@ -497,6 +497,7 @@ async function loadSettings() {
     $('#setA').value = s.threadsAliyun || 32;
     $('#setX').value = s.threadsXunlei || 16;
     $('#setB').value = s.threadsBaidu || 16;
+    $('#set115').value = s.threads115 || 32;
     $('#setStrict').checked = !!s.strictVerify;
     $('#setMirror').value = s.updateMirror || '';
   } catch (e) { }
@@ -511,6 +512,7 @@ $('#btnSaveSet').onclick = async () => {
       threadsAliyun: +$('#setA').value || 32,
       threadsXunlei: +$('#setX').value || 16,
       threadsBaidu: +$('#setB').value || 16,
+      threads115: +$('#set115').value || 32,
       strictVerify: $('#setStrict').checked,
       updateMirror: $('#setMirror').value.trim(),
     });
