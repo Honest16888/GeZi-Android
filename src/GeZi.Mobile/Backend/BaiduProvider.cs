@@ -464,7 +464,11 @@ public sealed class BaiduProvider : IPanProvider
                     {
                         try { dl = await SharedownloadAsync(f, uk, shareRef.ShareId, meta, cancel); } // 网页端现用接口
                         catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
-                        catch (Exception ex2) { throw new Exception(ex1.Message + " → " + ex2.Message); }
+                        catch (Exception ex2)
+                        {
+                            // sharedownload 也被拦(118/8001等) → 转存到自己网盘再取直链（#9，方案来自 kotiyaNH iOS 实测）
+                            dl = await TransferRouteAsync(f, uk, shareRef, meta, cancel, ex1.Message + " → " + ex2.Message);
+                        }
                     }
                     }
                 }
@@ -531,6 +535,49 @@ public sealed class BaiduProvider : IPanProvider
             }
         }
         return "";
+    }
+
+    /// <summary>转存分享文件到自己网盘再取直链——sharedownload 被风控(118/8001)时的最终解法（#9，方案来自 kotiyaNH iOS 实测）。
+    /// GET /share/transfer（官方参数：shareid/from/bdstoken/fs_id/item_num，本机探针实测参数形态通过校验），
+    /// 成功后用返回的新 fs_id + tplconfig 的 sign 走 api/download 出 PCS 直链。</summary>
+    async Task<string> TransferRouteAsync(PanFileEntry f, string uk, PanShareRef shareRef, PageMeta meta, CancellationToken ct, string prevErr)
+    {
+        var sid = meta.ShareId.Length > 0 ? meta.ShareId : (shareRef.ShareId ?? "");
+        var tok = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
+        var url = "https://pan.baidu.com/share/transfer?app_id=250528&channel=chunlei&clienttype=0&web=1"
+            + "&shareid=" + Uri.EscapeDataString(sid)
+            + "&from=" + Uri.EscapeDataString(uk)
+            + "&bdstoken=" + Uri.EscapeDataString(tok)
+            + "&fs_id=" + Uri.EscapeDataString("[" + f.Fid + "]")
+            + "&item_num=1";
+        string body;
+        try
+        {
+            using var req = Req(HttpMethod.Get, url, ShareCookie());
+            req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + shareRef.ShareId);
+            req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            using var resp = await _api.SendAsync(req, ct);
+            body = await resp.Content.ReadAsStringAsync(ct);
+        }
+        catch (OperationCanceledException) { throw new Exception(prevErr + " → 取链超时(15秒)，请稍后重试"); }
+        var errno = ReadErrno(body);
+        if (errno != 0)
+            throw new Exception(prevErr + " → 转存(/share/transfer) errno " + errno + "：" + ErrnoMsg(errno));
+        string newFid;
+        using (var d = JsonDocument.Parse(body))
+        {
+            newFid = "";
+            if (d.RootElement.TryGetProperty("list", out var la) && la.ValueKind == JsonValueKind.Array && la.GetArrayLength() > 0)
+                newFid = DeepGet(la[0], "fs_id");
+            if (newFid.Length == 0) newFid = DeepGet(d.RootElement, "fs_id");
+            if (newFid.Length == 0)
+                throw new Exception(prevErr + " → 转存成功但未返回新 fs_id raw=" + body.Substring(0, Math.Min(200, body.Length)));
+        }
+        LogStore.I("[百度取链] 转存成功 fid=" + f.Fid + " → " + newFid + "，改走自有盘直链");
+        var nf = new PanFileEntry { Fid = newFid, Name = f.Name, Size = f.Size, Md5 = f.Md5 };
+        var dl2 = await ApiDownloadAsync(nf, uk, meta, ct);
+        if (string.IsNullOrEmpty(dl2)) throw new Exception(prevErr + " → 转存后取直链为空");
+        return dl2;
     }
 
     /// <summary>官方页面同款换直链：GET /api/filemetas?target=[{fs_id}]&amp;dlink=1 —— 只要 Cookie，无需 sign。
