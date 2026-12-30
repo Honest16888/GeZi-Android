@@ -56,41 +56,69 @@ public static class DownloadService
         files = files.Where(f => !f.IsDir).ToList();
         if (files.Count == 0) throw new Exception("选中的都是文件夹");
 
-        var links = await ShareService.LinksAsync(share, files, parentFid, ct).ConfigureAwait(false);
-        var byFid = links.Where(l => !string.IsNullOrEmpty(l.DownloadUrl))
-                         .GroupBy(l => l.Fid).ToDictionary(g => g.Key, g => g.First());
-        var ok = files.Where(f => byFid.ContainsKey(f.Fid)).ToList();
-        if (ok.Count == 0)
-            throw new Exception("一个直链都没取到：" + (links.Count > 0 ? "服务端未返回可用地址" : "无响应"));
-
-        var jobs = BuildJobs(share, ok, byFid, relDir, parentFid);
-        foreach (var j in jobs)
+        try
         {
-            _jobs[j.Id] = j;
-            _tasks[j.Id] = new TaskSnapshot
+            var links = await ShareService.LinksAsync(share, files, parentFid, ct).ConfigureAwait(false);
+            var byFid = links.Where(l => !string.IsNullOrEmpty(l.DownloadUrl))
+                             .GroupBy(l => l.Fid).ToDictionary(g => g.Key, g => g.First());
+            var ok = files.Where(f => byFid.ContainsKey(f.Fid)).ToList();
+            if (ok.Count == 0)
+                throw new Exception("一个直链都没取到：" + (links.Count > 0 ? "服务端未返回可用地址" : "无响应"));
+
+            var jobs = BuildJobs(share, ok, byFid, relDir, parentFid);
+            foreach (var j in jobs)
             {
-                Id = j.Id, Name = j.Name, Dest = j.Dest, State = "Queued",
-                Total = j.Pending?.Size ?? 0, PanKind = j.PanKind,
-            };
-            var p = j.Pending;
-            _saved[j.Id] = new SavedTask
+                _jobs[j.Id] = j;
+                _tasks[j.Id] = new TaskSnapshot
+                {
+                    Id = j.Id, Name = j.Name, Dest = j.Dest, State = "Queued",
+                    Total = j.Pending?.Size ?? 0, PanKind = j.PanKind,
+                };
+                var p = j.Pending;
+                _saved[j.Id] = new SavedTask
+                {
+                    Id = j.Id, Name = j.Name, Dest = j.Dest, State = "Queued",
+                    Total = p?.Size ?? 0, Done = 0, PanKind = j.PanKind,
+                    Kind = (int)share.Kind, ShareId = share.ShareId ?? "",
+                    Passcode = share.Passcode ?? "", RawUrl = share.RawUrl ?? "",
+                    StartFid = share.StartFid ?? "", RelDir = relDir ?? "",
+                    ParentFid = parentFid ?? "",
+                    Fid = p?.Fid ?? "", Token = p?.Token ?? "",
+                    Size = p?.Size ?? 0, Md5 = p?.Md5, Sha1 = p?.Sha1, Sha256 = p?.Sha256,
+                    SourceKey = j.SourceKey ?? "", Url = j.Url ?? "",
+                    AccountTag = p?.AccountTag ?? "",
+                };
+            }
+            Persist();
+
+            _ = RunBatchAsync(jobs);
+            return ok.Count;
+        }
+        catch (Exception ex)
+        {
+            RecordFailed(share, files, ex.Message);
+            throw;
+        }
+    }
+
+    /// <summary>取链失败也落一条 Failed 任务——让失败在任务表可见（#6）。
+    /// 任务卡会显示红色错误行，可直接移除；仅内存快照，不进持久化恢复。</summary>
+    static void RecordFailed(PanShareRef share, List<PanFileEntry> files, string error)
+    {
+        try
+        {
+            var id = "f" + Interlocked.Increment(ref _seq) + "-" + DateTime.UtcNow.Ticks;
+            var name = files == null || files.Count == 0 ? "未知文件"
+                     : files.Count == 1 ? files[0].Name
+                     : files[0].Name + " 等" + files.Count + "个文件";
+            _tasks[id] = new TaskSnapshot
             {
-                Id = j.Id, Name = j.Name, Dest = j.Dest, State = "Queued",
-                Total = p?.Size ?? 0, Done = 0, PanKind = j.PanKind,
-                Kind = (int)share.Kind, ShareId = share.ShareId ?? "",
-                Passcode = share.Passcode ?? "", RawUrl = share.RawUrl ?? "",
-                StartFid = share.StartFid ?? "", RelDir = relDir ?? "",
-                ParentFid = parentFid ?? "",
-                Fid = p?.Fid ?? "", Token = p?.Token ?? "",
-                Size = p?.Size ?? 0, Md5 = p?.Md5, Sha1 = p?.Sha1, Sha256 = p?.Sha256,
-                SourceKey = j.SourceKey ?? "", Url = j.Url ?? "",
-                AccountTag = p?.AccountTag ?? "",
+                Id = id, Name = name, State = "Failed", Error = error,
+                PanKind = (int)share.Kind,
+                Total = files == null ? 0 : files.Sum(f => f.Size),
             };
         }
-        Persist();
-
-        _ = RunBatchAsync(jobs);
-        return ok.Count;
+        catch { }
     }
 
     static Task RunBatchAsync(List<DownloadJob> jobs) => Task.Run(async () =>
