@@ -98,6 +98,7 @@ public static class ApiServer
                 var req = await ReadRequest(stream);
                 if (req == null) return;
                 if (req.Path.StartsWith("/api/stream/")) { await StreamFile(req, stream); return; }
+                if (req.Method == "GET" && req.Path.StartsWith("/fonts/")) { await SendFont(req, stream); return; }
                 var (status, body, ctype) = Route(req);
                 var head = $"HTTP/1.1 {status} {(status == 200 ? "OK" : "ERR")}\r\n" +
                            $"Content-Type: {ctype}; charset=utf-8\r\n" +
@@ -505,6 +506,47 @@ public static class ApiServer
             LogStore.E("路由异常 " + req.Path + ": " + ex);
             return (500, Err(ex.Message), "application/json");
         }
+    }
+
+    /// <summary>UI 字体(woff2)是二进制，不能走字符串 Route：仅放行白名单里的两个本地字体文件。</summary>
+    static async Task SendFont(Req req, NetworkStream s)
+    {
+        var name = req.Path.Substring("/fonts/".Length);
+        var allowed = name == "Geist.woff2" || name == "GeistMono.woff2";
+        var bytes = allowed ? LoadAssetBytes("ui/fonts/" + name) : null;
+        if (bytes == null || bytes.Length == 0)
+        {
+            var nf = Encoding.UTF8.GetBytes("Not Found");
+            var nfh = "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + nf.Length + "\r\nConnection: close\r\n\r\n";
+            await s.WriteAsync(Encoding.UTF8.GetBytes(nfh));
+            await s.WriteAsync(nf);
+            await s.FlushAsync();
+            return;
+        }
+        var head = "HTTP/1.1 200 OK\r\n"
+            + "Content-Type: font/woff2\r\n"
+            + "Content-Length: " + bytes.Length + "\r\n"
+            + "Cache-Control: public, max-age=86400\r\n"
+            + "Connection: close\r\n\r\n";
+        await s.WriteAsync(Encoding.ASCII.GetBytes(head));
+        await s.WriteAsync(bytes);
+        await s.FlushAsync();
+    }
+
+    static byte[] LoadAssetBytes(string name)
+    {
+        try
+        {
+#if ANDROID
+            using var s = Android.App.Application.Context.Assets.Open(name);
+#else
+            using var s = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
+#endif
+            using var ms = new MemoryStream();
+            s.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch { return null; }
     }
 
     static string LoadAsset(string name)

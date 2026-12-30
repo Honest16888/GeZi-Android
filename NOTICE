@@ -22,3 +22,11 @@ written for this port and are also licensed under AGPL-3.0.
 All modifications to linked upstream files, if any, are distributed under
 AGPL-3.0 as required. If you use this software, you must also release your
 corresponding source under AGPL-3.0.
+
+Bundled assets:
+
+  - Geist / Geist Mono (src/GeZi.Mobile/Assets/ui/fonts, Geist.woff2 / GeistMono.woff2)
+    https://github.com/vercel/geist-font  -  Copyright (c) Vercel, Inc.
+    Licensed under the SIL Open Font License 1.1 (see fonts/OFL.txt)
+  - Phosphor Icons (inline SVG symbols in Assets/ui/index.html, regular weight)
+    https://github.com/phosphor-icons/core  -  MIT License, Copyright (c) Phosphor Icons

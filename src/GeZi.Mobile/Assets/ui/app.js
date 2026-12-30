@@ -3,6 +3,8 @@
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const KINDS = ['夸克网盘', 'UC网盘', '阿里云盘', '迅雷云盘', '百度网盘'];
+const ACCT_MARK = ['夸', 'UC', '阿', '迅', '百'];
+const icon = name => '<svg class="ic" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
 
 let share = null;          // {kind,shareId,passcode,rawUrl,startFid}
 let entries = [];          // 当前目录
@@ -35,12 +37,20 @@ function fmtSize(n) {
   do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
   return n.toFixed(n >= 10 ? 0 : 1) + ' ' + u[i];
 }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
 
-/* ---------- 导航 ---------- */
+/* ---------- 导航（玻璃胶囊底栏） ---------- */
 function moveInd(a) {
   const ind = $('#navInd');
-  if (!ind || !a) return;
-  ind.style.transform = 'translateX(' + (a.offsetLeft + a.offsetWidth / 2 - 13) + 'px)';
+  const nav = $('.dock');
+  if (!ind || !a || !nav) return;
+  const r = a.getBoundingClientRect();
+  const nr = nav.getBoundingClientRect();
+  const x = r.left - nr.left - nav.clientLeft;
+  ind.style.width = r.width + 'px';
+  ind.style.transform = 'translateX(' + x + 'px)';
 }
 function animPage(p) {
   p.classList.remove('hidden');
@@ -48,26 +58,38 @@ function animPage(p) {
   void p.offsetWidth;
   p.style.animation = '';
 }
-$$('nav a').forEach(a => a.onclick = () => {
-  $$('nav a').forEach(x => x.classList.remove('on'));
-  a.classList.add('on');
-  $$('.page').forEach(p => p.classList.add('hidden'));
-  animPage($('#page-' + a.dataset.p));
-  moveInd(a);
-  if (a.dataset.p === 'tasks') loadTasks();
-  if (a.dataset.p === 'acct') loadAccounts();
-  if (a.dataset.p === 'set') loadSettings();
-  if (a.dataset.p === 'set') loadLog();
+function selectTab(p) {
+  const target = $$('nav a').find(x => x.dataset.p === p);
+  $$('nav a').forEach(x => {
+    const on = x.dataset.p === p;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  });
+  $$('.page').forEach(x => x.classList.add('hidden'));
+  animPage($('#page-' + p));
+  if (target) moveInd(target);
+  if (p === 'tasks') loadTasks();
+  if (p === 'acct') loadAccounts();
+  if (p === 'set') { loadSettings(); loadLog(); }
+}
+function switchTab(p) { selectTab(p); }
+$$('nav a').forEach(a => {
+  a.onclick = () => selectTab(a.dataset.p);
+  a.onkeydown = ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectTab(a.dataset.p); }
+  };
 });
 window.addEventListener('resize', () => moveInd($('nav a.on')));
-setTimeout(() => moveInd($('nav a.on')), 60);
+window.addEventListener('load', () => moveInd($('nav a.on')));
+requestAnimationFrame(() => moveInd($('nav a.on')));
 
 /* ---------- 账号条 ---------- */
 async function refreshState() {
   try {
     const st = await api('/api/state');
     $('#acctbar').innerHTML = st.accounts.map(a =>
-      '<span class="pill ' + (a.loggedIn ? 'on' : '') + '">' + a.name + (a.loggedIn ? ' ✓' : '') + '</span>'
+      '<span class="pill' + (a.loggedIn ? ' on' : '') + '"><i class="dot" aria-hidden="true"></i>' + esc(a.name) + '</span>'
     ).join('');
     window.__state = st;
     var hd = document.getElementById('homeDir');
@@ -82,8 +104,10 @@ window.__refreshState = refreshState;
 /* ---------- 解析 ---------- */
 /* ---- 链接框:快捷粘贴 / 快捷清除(长按粘贴不稳的兜底) ---- */
 function refreshUrlBtns() {
-  const has = $('#url').value.trim().length > 0;
+  const input = $('#url');
+  const has = input.value.trim().length > 0;
   $('#btnClearUrl').classList.toggle('hidden', !has);
+  input.classList.toggle('has-clear', has);
 }
 $('#url').addEventListener('input', refreshUrlBtns);
 refreshUrlBtns();
@@ -106,7 +130,7 @@ $('#btnPasteUrl').onclick = async function () {
   text = (text || '').trim();
   if (!text && unsupported) {
     // Docker/NAS: 服务端与浏览器都读不到剪贴板 → 手动粘贴兜底
-    const t = prompt('剪贴板不可直接读取,请粘贴分享链接:');
+    const t = prompt('剪贴板不可直接读取，请粘贴分享链接：');
     if (t) text = t.trim();
   }
   if (!text) { toast('剪贴板是空的'); return; }
@@ -121,7 +145,10 @@ $('#btnParse').onclick = async () => {
   if (!url) { toast('请粘贴分享链接'); return; }
   parseBusy = true;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  $('#btnParse').textContent = '解析中…';
+  const parseLbl = $('#btnParse .lbl');
+  const parseBtn = $('#btnParse');
+  parseBtn.classList.add('is-busy');
+  parseLbl.textContent = '解析中…';
   $('#parseInfo').className = 'info';
   $('#parseInfo').textContent = '正在探测分享…';
   try {
@@ -144,7 +171,8 @@ $('#btnParse').onclick = async () => {
     $('#listCard').classList.add('hidden');
   } finally {
     parseBusy = false;
-    $('#btnParse').textContent = '解析';
+    parseBtn.classList.remove('is-busy');
+    parseLbl.textContent = '解析';
   }
 };
 
@@ -154,18 +182,22 @@ function renderList(list) {
   $('#listCard').classList.remove('hidden');
   $('#emptyTip').classList.toggle('hidden', entries.length > 0);
   const cur = crumbs.length ? crumbs[crumbs.length - 1].name : '根目录';
-  $('#crumb').innerHTML = crumbs.length
-    ? '<span class="crumb-link" id="goUp">⬆︎ 上级</span> · ' + esc(cur)
-    : '根目录';
-  const up = $('#goUp');
-  if (up) up.onclick = goUp;
+  const crumb = $('#crumb');
+  if (crumbs.length) {
+    crumb.innerHTML = '<button class="crumb-up" id="goUp" type="button">' + icon('caret-left') + '上级</button>' +
+      '<span class="crumb-sep info-sep">/</span><span class="crumb-cur">' + esc(cur) + '</span>';
+    const up = $('#goUp');
+    if (up) up.onclick = goUp;
+  } else {
+    crumb.innerHTML = '<span class="crumb-cur">根目录</span>';
+  }
 
   $('#filelist').innerHTML = entries.map((e, i) => {
-    const ico = e.isDir ? '📁' : '📄';
+    const ico = e.isDir ? 'folder' : 'file';
     const sz = e.isDir ? '' : fmtSize(e.size);
     return '<li class="file" data-i="' + i + '">' +
-      (e.isDir ? '' : '<input type="checkbox" data-fid="' + esc(e.fid) + '">') +
-      '<span class="ico">' + ico + '</span>' +
+      (e.isDir ? '' : '<input type="checkbox" class="cb" data-fid="' + esc(e.fid) + '" aria-label="选择 ' + esc(e.name) + '">') +
+      '<span class="file-ico" aria-hidden="true">' + icon(ico) + '</span>' +
       '<span class="nm">' + esc(e.name) + '</span>' +
       '<span class="sz">' + sz + '</span></li>';
   }).join('');
@@ -180,7 +212,6 @@ function renderList(list) {
     };
   });
 }
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 async function openDir(e) {
   try {
@@ -203,7 +234,7 @@ function shareObj() {
 
 $('#btnAll').onclick = () => {
   const cbs = $$('#filelist input[type=checkbox]');
-  if (!cbs.length) { toast('当前目录只有文件夹,点进文件夹后才能选文件'); return; }
+  if (!cbs.length) { toast('当前目录只有文件夹，点进文件夹后才能选文件'); return; }
   cbs.forEach(cb => { cb.checked = true; selected.add(cb.dataset.fid); });
   toast('已选中 ' + selected.size + ' 个文件');
 };
@@ -223,80 +254,119 @@ $('#btnDownload').onclick = async () => {
   const relDir = crumbs.map(c => c.name).join('/');
   const parentFid = crumbs.length ? crumbs[crumbs.length - 1].fid : '';
   const btn = $('#btnDownload');
-  const oldTxt = btn.textContent;
-  btn.disabled = true; btn.textContent = '取链中…';
+  const lbl = btn.querySelector('.lbl');
+  const oldTxt = lbl.textContent;
+  btn.disabled = true;
+  lbl.textContent = '取链中…';
   toast('取链中，请稍候…');
   try {
     const r = await Promise.race([
       post('/api/download', { ...shareObj(), relDir, parentFid, files }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('取链超时，请到设置→日志查看进度')), 75000)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('取链超时，请到设置 → 日志查看进度')), 75000)),
     ]);
     toast('已加入 ' + r.queued + ' 个下载任务');
     selected.clear();
     $$('#filelist input[type=checkbox]').forEach(cb => cb.checked = false);
     switchTab('tasks');
   } catch (e) { toast('加入失败：' + e.message); }
-  finally { btn.disabled = false; btn.textContent = oldTxt; }
+  finally { btn.disabled = false; lbl.textContent = oldTxt; }
 };
-function switchTab(p) {
-  const target = $$('nav a').find(x => x.dataset.p === p);
-  $$('nav a').forEach(x => x.classList.toggle('on', x.dataset.p === p));
-  $$('.page').forEach(x => x.classList.add('hidden'));
-  animPage($('#page-' + p));
-  if (target) moveInd(target);
-  if (p === 'tasks') loadTasks();
-  if (p === 'acct') loadAccounts();
-}
 
 /* ---------- 任务 ---------- */
 let taskTimer;
+let taskActionPending = 0;
+
+function stateName(s) {
+  return { Queued: '排队中', Downloading: '下载中', Paused: '已暂停', Completed: '完成', Failed: '失败', Cancelled: '已取消', Cancelling: '取消中' }[s] || s;
+}
+
+function taskHtml(t) {
+  const pct = t.total > 0 ? Math.min(100, Math.round(t.done * 100 / t.total)) : 0;
+  const canPause = t.state === 'Downloading' || t.state === 'Queued';
+  const canResume = t.state === 'Paused';
+  const canCancel = canPause || canResume;
+  const canRemove = ['Completed', 'Failed', 'Cancelled', 'Cancelling'].includes(t.state);
+  const vext = ['mp4', 'm4v', 'webm', 'mkv', 'flv', 'mov', 'ts', 'avi'];
+  const isVideo = vext.includes((t.name.split('.').pop() || '').toLowerCase());
+  const canPlay = isVideo && ['Downloading', 'Paused', 'Completed'].includes(t.state) && t.dest;
+  const speed = t.state === 'Downloading' ? fmtSize(t.speed) + '/s' : '';
+  const meta = t.total > 0 ? fmtSize(t.done) + ' / ' + fmtSize(t.total) + (speed ? ' · ' + speed : '') : (speed || '');
+  return '<li class="task" data-id="' + esc(t.id) + '" data-state="' + esc(t.state) + '">' +
+    '<div class="task-head"><span class="task-name">' + esc(t.name) + '</span>' +
+    '<span class="badge ' + esc(t.state) + '">' + stateName(t.state) + '</span></div>' +
+    '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="transform:scaleX(' + (pct / 100) + ')"></i></div>' +
+    '<div class="task-meta"><span>' + meta + '</span><span class="pct">' + pct + '%</span></div>' +
+    (t.dest ? '<div class="dest" title="' + esc(t.dest) + '">' + icon('folder-open') + '<span>' + esc(t.dest) + '</span></div>' : '') +
+    (t.error ? '<div class="err">' + icon('warning-circle') + '<span>' + esc(t.error) + '</span></div>' : '') +
+    '<div class="task-actions">' +
+    (canPause ? '<button class="btn btn-sm btn-primary" type="button" data-a="pause">' + icon('pause') + '暂停</button>' : '') +
+    (canResume ? '<button class="btn btn-sm btn-primary" type="button" data-a="resume">' + icon('play') + '继续</button>' : '') +
+    (canCancel ? '<button class="btn btn-sm btn-ghost" type="button" data-a="cancel">' + icon('x') + '取消</button>' : '') +
+    (canRemove ? '<button class="btn btn-sm btn-ghost btn-danger" type="button" data-a="remove">' + icon('trash') + '移除</button>' : '') +
+    (canPlay ? '<button class="btn btn-sm btn-ghost" type="button" data-a="play">' + icon('play-circle') + '播放</button>' : '') +
+    '</div></li>';
+}
+
 async function loadTasks() {
+  clearTimeout(taskTimer);
   try {
     const r = await api('/api/tasks');
     const list = r.tasks || [];
     window.__tasks = list;
     $('#taskEmpty').classList.toggle('hidden', list.length > 0);
-    $('#tasklist').innerHTML = list.map(t => {
-      const pct = t.total > 0 ? Math.min(100, Math.round(t.done * 100 / t.total)) : 0;
-      const canPause = t.state === 'Downloading' || t.state === 'Queued';
-      const canResume = t.state === 'Paused';
-      const canCancel = canPause || canResume;
-      const canRemove = ['Completed', 'Failed', 'Cancelled', 'Cancelling'].includes(t.state);
-      const vext = ['mp4','m4v','webm','mkv','flv','mov','ts','avi'];
-      const isVideo = vext.includes((t.name.split('.').pop() || '').toLowerCase());
-      const canPlay = isVideo && ['Downloading','Paused','Completed'].includes(t.state) && t.dest;
-      const speed = t.state === 'Downloading' ? fmtSize(t.speed) + '/s' : '';
-      const meta = t.total > 0 ? fmtSize(t.done) + ' / ' + fmtSize(t.total) + (speed ? ' · ' + speed : '') : (speed || '');
-      return '<div class="task" data-id="' + t.id + '">' +
-        '<div class="top"><span class="nm">' + esc(t.name) + '</span>' +
-        '<span class="badge ' + t.state + '">' + stateName(t.state) + '</span></div>' +
-        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-        '<div class="meta"><span>' + meta + '</span><span>' + pct + '%</span></div>' +
-        (t.dest ? '<div class="dest" title="' + esc(t.dest) + '">📁 ' + esc(t.dest) + '</div>' : '') +
-        (t.error ? '<div class="err">' + esc(t.error) + '</div>' : '') +
-        '<div class="btns">' +
-        (canPause ? '<button class="small" data-a="pause">暂停</button>' : '') +
-        (canResume ? '<button class="small" data-a="resume">继续</button>' : '') +
-        (canCancel ? '<button class="small" data-a="cancel">取消</button>' : '') +
-        (canRemove ? '<button class="small" data-a="remove">移除</button>' : '') +
-        (canPlay ? '<button class="small play" data-a="play">▶ 播放</button>' : '') +
-        '</div></div>';
-    }).join('');
-    $$('#tasklist button[data-a]').forEach(b => b.onclick = async () => {
-      const id = b.closest('.task').dataset.id;
-      if (b.dataset.a === 'play') { openPlayer(id); return; }
-      try { await post('/api/task', { id, action: b.dataset.a }); setTimeout(loadTasks, 400); }
-      catch (e) { toast(e.message); }
-    });
+    $('#tasklist').innerHTML = list.map(taskHtml).join('');
+    $$('#tasklist button[data-a]').forEach(b => b.onclick = () => onTaskButton(b));
     const busy = list.some(t => ['Downloading', 'Queued', 'Paused', 'Cancelling'].includes(t.state));
-    clearTimeout(taskTimer);
-    if (busy && !$('#page-tasks').classList.contains('hidden')) taskTimer = setTimeout(loadTasks, 1500);
-  } catch (e) { }
+    if (busy && taskActionPending === 0 && !$('#page-tasks').classList.contains('hidden')) taskTimer = setTimeout(loadTasks, 1500);
+  } catch (e) {
+    if (!$('#page-tasks').classList.contains('hidden')) taskTimer = setTimeout(loadTasks, 2500);
+  }
 }
-function stateName(s) {
-  return { Queued: '排队中', Downloading: '下载中', Paused: '已暂停', Completed: '完成', Failed: '失败', Cancelled: '已取消', Cancelling: '取消中' }[s] || s;
+
+/* 暂停/继续的目标态立即反映到按钮：后端同一请求内已落库，失败时用 loadTasks() 回滚成真实状态 */
+function optimisticTaskToggle(btn, target) {
+  const card = btn.closest('.task');
+  if (!card) return;
+  const badge = card.querySelector('.badge');
+  if (target === 'Paused') {
+    card.dataset.state = 'Paused';
+    if (badge) { badge.className = 'badge Paused'; badge.textContent = '已暂停'; }
+    btn.dataset.a = 'resume';
+    btn.innerHTML = icon('play') + '继续';
+  } else {
+    card.dataset.state = 'Downloading';
+    if (badge) { badge.className = 'badge Downloading'; badge.textContent = '下载中'; }
+    btn.dataset.a = 'pause';
+    btn.innerHTML = icon('pause') + '暂停';
+  }
 }
-$('#btnRefresh').onclick = loadTasks;
+
+async function onTaskButton(btn) {
+  const card = btn.closest('.task');
+  if (!card) return;
+  const id = card.dataset.id;
+  const act = btn.dataset.a;
+  if (act === 'play') { openPlayer(id); return; }
+  if (btn.dataset.busy === '1') return;
+  btn.dataset.busy = '1';
+  btn.classList.add('is-busy');
+  taskActionPending++;
+  clearTimeout(taskTimer);
+  if (act === 'pause') optimisticTaskToggle(btn, 'Paused');
+  if (act === 'resume') optimisticTaskToggle(btn, 'Downloading');
+  try {
+    await post('/api/task', { id, action: act });
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    taskActionPending--;
+    await loadTasks();
+    // 列表刷新失败时按钮仍是旧节点：解除 busy，避免永久点不动
+    if (btn.isConnected) { btn.classList.remove('is-busy'); delete btn.dataset.busy; }
+  }
+}
+
+$('#btnRefresh').onclick = () => loadTasks();
 
 /* ---------- 账号 ---------- */
 async function loadAccounts(st) {
@@ -304,47 +374,54 @@ async function loadAccounts(st) {
     st = st || await api('/api/state');
     $('#acctCard').innerHTML = st.accounts.map(a =>
       '<div class="acct" data-k="' + a.kind + '">' +
-      '<span class="ico">' + ['🕊️', '🦅', '☁️', '⚡', '🐾'][a.kind] + '</span>' +
-      '<div class="mid"><b>' + a.name + '</b>' +
-      '<span class="' + (a.loggedIn ? 'on' : '') + '">' +
+      '<div class="acct-top">' +
+      '<span class="acct-ico" aria-hidden="true">' + (ACCT_MARK[a.kind] || '') + '</span>' +
+      '<div class="mid"><b class="acct-name">' + esc(a.name) + '</b>' +
+      '<span class="status' + (a.loggedIn ? ' on' : '') + '">' +
       (a.loggedIn ? ('已登录' + (a.account ? ' · ' + esc(a.account) : '')) : '未登录') + '</span>' +
       '<span class="spd" id="spd' + a.kind + '"></span></div>' +
-      '<button class="small" data-act="speed">测速</button>' +
+      '</div>' +
+      '<div class="acct-actions">' +
+      '<button class="btn btn-sm btn-ghost" type="button" data-act="speed">' + icon('gauge') + '<span class="lbl">测速</span></button>' +
       (st.platform === 'android'
-        ? '<button class="small primary" data-act="login">登录</button>'
-        : '<button class="small primary" data-act="import">导Cookie</button>') +
-      (a.loggedIn ? '<button class="small" data-act="logout">退出</button>' : '') +
-      '</div>'
+        ? '<button class="btn btn-sm btn-primary" type="button" data-act="login">' + icon('sign-in') + '<span class="lbl">登录</span></button>'
+        : '<button class="btn btn-sm btn-primary" type="button" data-act="import">' + icon('cookie') + '<span class="lbl">导Cookie</span></button>') +
+      (a.loggedIn ? '<button class="btn btn-sm btn-ghost btn-danger" type="button" data-act="logout">' + icon('sign-out') + '<span class="lbl">退出</span></button>' : '') +
+      '</div></div>'
     ).join('');
     $$('#acctCard button').forEach(b => b.onclick = async () => {
       const k = +b.closest('.acct').dataset.k;
       if (b.dataset.act === 'import') {
-        const t = prompt('粘贴该网盘的 Cookie(浏览器登录后复制):');
+        const t = prompt('粘贴该网盘的 Cookie（浏览器登录后复制）：');
         if (!t || !t.trim()) return;
-        b.classList.add('busy');
+        b.classList.add('is-busy');
         api('/api/account', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kind: k, cookie: t.trim() }),
         }).then(r => {
-          toast(r.ok ? ('导入成功' + (r.nick ? ' · ' + r.nick : '')) : ('导入失败:' + (r.error || '校验不通过')));
+          toast(r.ok ? ('导入成功' + (r.nick ? ' · ' + r.nick : '')) : ('导入失败：' + (r.error || '校验不通过')));
           loadAccounts(); refreshState();
         }).catch(e => toast(e.message))
-          .finally(() => b.classList.remove('busy'));
+          .finally(() => b.classList.remove('is-busy'));
         return;
       }
       if (b.dataset.act === 'speed') {
-        if (b.classList.contains('busy')) return;
+        if (b.classList.contains('is-busy')) return;
         const el = document.getElementById('spd' + k);
-        b.classList.add('busy'); b.textContent = '测速中…';
+        const lbl = b.querySelector('.lbl');
+        b.classList.add('is-busy');
+        if (lbl) lbl.textContent = '测速中…';
         if (el) { el.textContent = ''; el.className = 'spd'; }
         api('/api/speedtest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: k }) })
           .then(r => {
             if (!el) return;
-            if (r.ok) { el.textContent = '⏱ ' + r.latencyMs + 'ms · ' + (r.kbps >= 1024 ? (r.kbps / 1024).toFixed(1) + ' MB/s' : Math.round(r.kbps) + ' KB/s'); el.className = 'spd ok'; }
-            else { el.textContent = '✖ ' + (r.error || '测速失败'); el.className = 'spd err'; }
+            if (r.ok) {
+              el.textContent = '延时 ' + r.latencyMs + 'ms · ' + (r.kbps >= 1024 ? (r.kbps / 1024).toFixed(1) + ' MB/s' : Math.round(r.kbps) + ' KB/s');
+              el.className = 'spd ok';
+            } else { el.textContent = r.error || '测速失败'; el.className = 'spd err'; }
           })
-          .catch(e => { if (el) { el.textContent = '✖ ' + e.message; el.className = 'spd err'; } })
-          .finally(() => { b.classList.remove('busy'); b.textContent = '测速'; });
+          .catch(e => { if (el) { el.textContent = e.message; el.className = 'spd err'; } })
+          .finally(() => { b.classList.remove('is-busy'); if (lbl) lbl.textContent = '测速'; });
         return;
       }
       try {
@@ -359,10 +436,10 @@ async function loadAccounts(st) {
 let plId = null;
 function openPlayer(id) {
   const t = (window.__tasks || []).find(x => x.id === id);
-  if (!t || !t.dest) { toast('任务还没落盘,稍等再播'); return; }
+  if (!t || !t.dest) { toast('任务还没落盘，稍等再播'); return; }
   plId = id;
   $('#plName').textContent = t.name;
-  $('#plNote').textContent = '边下边播:进度条可拖,未下到的位置会自动等待';
+  $('#plNote').textContent = '边下边播：进度条可拖，未下到的位置会自动等待';
   const v = $('#player');
   v.src = '/api/stream/' + id;
   $('#playerOv').classList.remove('hidden');
@@ -405,7 +482,7 @@ document.getElementById('plExt').onclick = function () {
   });
   v.addEventListener('error', function () {
     if (!$('#playerOv').classList.contains('hidden'))
-      $('#plNote').textContent = '该格式内置播放器可能不支持,可点「外部播放」';
+      $('#plNote').textContent = '该格式内置播放器可能不支持，可点「外部播放」';
   });
 })();
 
@@ -446,10 +523,19 @@ $('#btnSaveSet').onclick = async () => {
   }
 };
 let _updUrl = '';
+function makeUpdateBtn() {
+  const dl = document.createElement('button');
+  dl.id = 'btnUpdDl';
+  dl.type = 'button';
+  dl.className = 'btn btn-primary btn-block';
+  dl.innerHTML = icon('cloud-arrow-down') + '<span class="lbl">下载更新</span>';
+  dl.onclick = doUpdateDownload;
+  return dl;
+}
 $('#btnUpdateCheck').onclick = async () => {
-  const b = $('#btnUpdateCheck'), msg = $('#updateMsg');
-  const old = b.textContent;
-  b.disabled = true; b.textContent = '检查中…';
+  const b = $('#btnUpdateCheck'), lbl = b.querySelector('.lbl'), msg = $('#updateMsg');
+  const old = lbl.textContent;
+  b.disabled = true; lbl.textContent = '检查中…';
   try {
     const r = await api('/api/update/check');
     if (!r.ok) throw new Error(r.error || '检查失败');
@@ -457,26 +543,17 @@ $('#btnUpdateCheck').onclick = async () => {
     _updUrl = r.apkUrl || '';
     msg.className = 'info ok';
     msg.textContent = '发现新版本 ' + r.latest + '（当前 v' + r.current + '），点「下载更新」';
-    if (!document.getElementById('btnUpdDl')) {
-      const dl = document.createElement('button');
-      dl.id = 'btnUpdDl'; dl.className = 'primary'; dl.textContent = '下载更新';
-      msg.after(dl);
-      dl.onclick = doUpdateDownload;
-    }
+    if (!document.getElementById('btnUpdDl')) msg.after(makeUpdateBtn());
   } catch (e) { msg.className = 'info err'; msg.textContent = '检查失败：' + e.message; }
-  finally { b.disabled = false; b.textContent = old; }
+  finally { b.disabled = false; lbl.textContent = old; }
 };
 async function doUpdateDownload() {
   let dl = document.getElementById('btnUpdDl');
   const msg = $('#updateMsg');
   const bar = document.getElementById('updBar');
-  if (!dl) {
-    dl = document.createElement('button');
-    dl.id = 'btnUpdDl'; dl.className = 'primary'; dl.textContent = '下载更新';
-    if (msg) msg.after(dl);
-    dl.onclick = doUpdateDownload;
-  }
-  dl.disabled = true; dl.textContent = '下载中…';
+  if (!dl) { dl = makeUpdateBtn(); if (msg) msg.after(dl); }
+  const lbl = dl.querySelector('.lbl');
+  dl.disabled = true; lbl.textContent = '下载中…';
   if (bar) bar.classList.remove('hidden');
   toast('开始下载，约30MB');
   const fmt = n => (n / 1048576).toFixed(1) + 'MB';
@@ -486,7 +563,7 @@ async function doUpdateDownload() {
       if (!p.active || !bar) return;
       bar.classList.remove('hidden');
       const pct = p.total > 0 ? Math.min(100, Math.floor(p.downloaded * 100 / p.total)) : 0;
-      bar.firstElementChild.style.width = (p.total > 0 ? pct : 100) + '%';
+      bar.firstElementChild.style.transform = 'scaleX(' + (p.total > 0 ? pct / 100 : 1) + ')';
       msg.className = 'info ok';
       msg.textContent = p.total > 0
         ? '下载中 ' + pct + '%（' + fmt(p.downloaded) + ' / ' + fmt(p.total) + '）· ' + (p.mirror || '')
@@ -496,7 +573,7 @@ async function doUpdateDownload() {
   try {
     const r = await Promise.race([
       post('/api/update/download', { url: _updUrl }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('下载超时(近5分钟)，可查看设置→运行日志进度或稍后重试')), 290000)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('下载超时(近5分钟)，可查看设置 → 运行日志进度或稍后重试')), 290000)),
     ]);
     if (!r.ok) throw new Error(r.error || '下载失败');
     msg.className = 'info ok';
@@ -508,13 +585,17 @@ async function doUpdateDownload() {
   finally {
     clearInterval(timer);
     if (bar) bar.classList.add('hidden');
-    dl.disabled = false; dl.textContent = '下载更新';
+    dl.disabled = false; lbl.textContent = '下载更新';
   }
 }
 $('#btnChlog').onclick = () => {
   const hidden = $('#chlog').classList.toggle('hidden');
-  $('#btnChlog').textContent = hidden ? '展开' : '收起';
+  const b = $('#btnChlog');
+  b.setAttribute('aria-expanded', String(!hidden));
+  const lbl = b.querySelector('.lbl');
+  if (lbl) lbl.textContent = hidden ? '展开' : '收起';
 };
+/* 设置卡片折叠：保留既有「全卡片折叠」，换成带旋转箭头的折叠按钮 */
 document.querySelectorAll('#page-set .card').forEach(card => {
   const h = card.querySelector('h3');
   if (!h || card.querySelector('#chlog')) return;
@@ -525,9 +606,16 @@ document.querySelectorAll('#page-set .card').forEach(card => {
   kids.forEach(k => body.appendChild(k));
   card.appendChild(body);
   const btn = document.createElement('button');
-  btn.className = 'small'; btn.textContent = '展开';
+  btn.type = 'button'; btn.className = 'acc-btn';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = icon('caret-down') + '<span class="lbl">展开</span>';
   h.appendChild(btn);
-  btn.onclick = () => { btn.textContent = body.classList.toggle('hidden') ? '展开' : '收起'; };
+  btn.onclick = () => {
+    const hidden = body.classList.toggle('hidden');
+    btn.setAttribute('aria-expanded', String(!hidden));
+    btn.querySelector('.lbl').textContent = hidden ? '展开' : '收起';
+    if (!hidden && card.id === 'logCard') loadLog();
+  };
 });
 setTimeout(async () => {
   try {
@@ -606,9 +694,13 @@ function legacyCopy(t, done) {
   document.body.removeChild(ta);
 }
 document.getElementById('dirBar').onclick = function (e) {
-  if (e.target && e.target.id === 'btnCopyDir') return;
+  if (e.target && e.target.closest && e.target.closest('#btnCopyDir')) return;
   var st = window.__state;
   if (st && st.outDir) copyText(st.outDir);
+};
+document.getElementById('dirBar').onkeydown = function (e) {
+  if (e.target && e.target.closest && e.target.closest('#btnCopyDir')) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
 };
 document.getElementById('btnCopyDir').onclick = function (e) {
   e.stopPropagation();
