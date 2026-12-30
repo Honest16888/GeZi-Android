@@ -278,3 +278,9 @@ docker compose up -d --build
 ## 📄 许可证
 
 GNU Affero General Public License v3.0，详见 [LICENSE](LICENSE)。
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Honest16888/GeZi-Android&type=Date)](https://star-history.com/#Honest16888/GeZi-Android&Date)
+
+> 图表由 [star-history.com](https://star-history.com/#Honest16888/GeZi-Android&Date) 生成，点击可查看交互版（支持按周/按月切换）。喜欢本项目的话，欢迎点个 ⭐ Star 支持一下！
