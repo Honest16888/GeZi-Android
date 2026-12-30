@@ -522,14 +522,14 @@ public class LoginActivity : Activity
                         && pageUrl.Contains("/list") || (_kind == PanKind.Quark || _kind == PanKind.Uc) && pageUrl.Contains("/drive");
                     if (pageOk)
                     {
-                        LogStore.I("校验结果[" + _kind + "]: 接口校验未通过，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
+                        LogStore.I("校验结果[" + ShareService.DisplayName(_kind) + "]: 接口校验未通过，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
                         msg = "登录成功：页面已验证（接口被风控忽略）";
                     }
                     else msg = "校验失败：" + (string.IsNullOrEmpty(p.LastError) ? "账号接口未通过（Cookie 可能不全或被风控），请退出后重新登录" : p.LastError);
                 }
             }
             catch (Exception ex) { msg = "校验异常：" + ex.Message; }
-            LogStore.I("校验结果[" + _kind + "]: " + msg);
+            LogStore.I("校验结果[" + ShareService.DisplayName(_kind) + "]: " + msg);
             RunOnUiThread(() =>
             {
                 Toast.MakeText(this, msg, ToastLength.Long).Show();

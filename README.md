@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.4.10**（versionCode 58）
+当前版本：**v1.4.11**（versionCode 59）
 
 ---
 
@@ -49,7 +49,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.10.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.10/GeZiMobile-v1.4.10.apk)（约 37 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.11.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.11/GeZiMobile-v1.4.11.apk)（约 37 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -151,6 +151,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.11 | 2026-12 | 日志可读性：网盘名替代枚举名（C139→百度网盘）、空原因兜底 |
 | v1.4.10 | 2026-12 | 更新源大换血：实测新反代 gh.monlor.com/ghproxy.cfd 入列（修「检查能过、下载全挂」） |
 | v1.4.9 | 2026-12 | 修复夸克/UC登录校验失败（#10）：校验前刷 provider、页面证据兜底、失败文案可操作 |
 | v1.4.8 | 2026-12 | 更新体验：弹窗去 markdown、镜像列表换血、竞速零可用自动重试+分源报错 |
