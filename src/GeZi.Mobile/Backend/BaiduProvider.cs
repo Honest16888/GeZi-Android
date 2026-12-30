@@ -580,6 +580,9 @@ public sealed class BaiduProvider : IPanProvider
         return dl2;
     }
 
+    // 分享页二阶段：读取 locals 适配器异步 get 回填的 sign/timestamp（#9 的 sign=0 根因候选）
+    const string ScrapePhase2Js = @"(function(){ try { var s = window.__gezi_sig; return s ? s : {}; } catch(e){ return {}; } })()";
+
     /// <summary>官方页面同款换直链：GET /api/filemetas?target=[{fs_id}]&amp;dlink=1 —— 只要 Cookie，无需 sign。
     /// （页面字幕模块同款调用，实测 data:{target,text,dlink:1}）</summary>
     async Task<string> FileMetasAsync(PanFileEntry f, PanShareRef share, PageMeta meta, CancellationToken ct)
@@ -735,6 +738,20 @@ public sealed class BaiduProvider : IPanProvider
       + ' jt:' + o.jt.length
       + ' | yd:' + (window.yunData ? Object.keys(window.yunData).slice(0,15).join(',') : 'none');
   }catch(e){ o.dbg = 'err:' + e.message; }
+  try{
+    var L = window.locals;
+    if (L && typeof L.get === 'function') {
+      var put = function(k, v){ if (v && (typeof v === 'string' || typeof v === 'number')) { window.__gezi_sig = window.__gezi_sig || {}; window.__gezi_sig[k] = String(v); } };
+      var fire = function(k){
+        try {
+          var r = L.get(k, function(v){ put(k, v); });
+          if (r && typeof r.then === 'function') r.then(function(v){ put(k, v); });
+          else if (typeof r === 'string' || typeof r === 'number') put(k, r);
+        } catch(e){}
+      };
+      fire('sign'); fire('timestamp'); fire('ts');
+    }
+  }catch(e){}
   return o;
 })()";
 
@@ -773,6 +790,30 @@ public sealed class BaiduProvider : IPanProvider
                         if (tries == 2 || meta.Sign.Length > 0)
                             LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length
                                 + " jt=" + meta.JsToken.Length + " dbg=" + g("dbg"));
+                    }
+                    // locals 是 get(key, cb) 异步适配器，同步属性读不到 sign —— 二阶段轮询取回（#9）
+                    if (meta.Sign.Length == 0)
+                    {
+                        for (int p = 0; p < 3 && meta.Sign.Length == 0; p++)
+                        {
+                            await Task.Delay(1200);
+                            var j2 = await PanWv.EvalAsync(ScrapePhase2Js, 4000).ConfigureAwait(false);
+                            if (string.IsNullOrEmpty(j2) || j2 == "null" || j2 == "{}") continue;
+                            try
+                            {
+                                using var d2 = JsonDocument.Parse(j2);
+                                var sg2 = DeepGet(d2.RootElement, "sign");
+                                var ts2 = DeepGet(d2.RootElement, "timestamp");
+                                if (ts2.Length == 0) ts2 = DeepGet(d2.RootElement, "ts");
+                                if (sg2.Length > 0 && ts2.Length > 0)
+                                {
+                                    meta.Sign = sg2;
+                                    meta.Timestamp = ts2;
+                                    LogStore.I("[百度取链] locals.get 取回 sign=" + sg2.Length + " ts=" + ts2.Length);
+                                }
+                            }
+                            catch { }
+                        }
                     }
                 }
             }
