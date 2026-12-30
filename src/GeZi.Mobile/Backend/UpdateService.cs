@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.11";
+    public const string Version = "1.4.12";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -144,9 +144,9 @@ public static class UpdateService
             var path = Path.Combine(Platform.DataDir, "update.apk");
 
             // 竞速下载 v3：并行 + 2.5s 吞吐窗口 + 零可用时整轮重试一次（网络瞬断兜底）+ 分源报错
-            (string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own)? winnerW = null;
+            (string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own, bool apk)? winnerW = null;
             List<CancellationTokenSource> owns = null;
-            List<Task<(string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own)>> tasks = null;
+            List<Task<(string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own, bool apk)>> tasks = null;
             string lastErr = "";
             for (int round = 0; round < 2 && winnerW == null; round++)
             {
@@ -157,7 +157,7 @@ public static class UpdateService
                     lastErr += "[首轮窗口内全部无数据] ";
                 }
                 owns = new List<CancellationTokenSource>();
-                tasks = new List<Task<(string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own)>>();
+                tasks = new List<Task<(string url, HttpResponseMessage resp, Stream stream, List<byte[]> chunks, long total, CancellationTokenSource own, bool apk)>>();
                 foreach (var u in candidates)
                 {
                     var own = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -193,7 +193,15 @@ public static class UpdateService
                             }
                         }
                         catch (OperationCanceledException) when (!own.IsCancellationRequested) { /* 采样窗口到，正常结算 */ }
-                        return (url, resp, stream, chunks, total, own);
+                        var head = new byte[4];
+                        int hi = 0;
+                        foreach (var c in chunks)
+                        {
+                            for (int ci = 0; ci < c.Length && hi < 4; ci++) head[hi++] = c[ci];
+                            if (hi >= 4) break;
+                        }
+                        bool apk = hi >= 4 && head[0] == (byte)'P' && head[1] == (byte)'K';
+                        return (url, resp, stream, chunks, total, own, apk);
                     }, own.Token));
                 }
                 Task.Delay(2500).GetAwaiter().GetResult();
@@ -206,7 +214,8 @@ public static class UpdateService
                 for (int i = 0; i < tasks.Count; i++)
                 {
                     var t = tasks[i];
-                    if (t.IsCompletedSuccessfully && t.Result.total > 0) scored.Add((t.Result.total, i));
+                    if (t.IsCompletedSuccessfully && t.Result.total > 0 && t.Result.apk) scored.Add((t.Result.total, i));
+                    else if (t.IsCompletedSuccessfully && t.Result.total > 0) lastErr += Short(candidates[i]) + " → 返回非APK内容(疑似错误页); ";
                     else if (t.IsFaulted) lastErr += Short(candidates[i]) + " → " + (t.Exception?.GetBaseException().Message ?? "错误") + "; ";
                 }
                 scored.Sort((a, b) => b.total.CompareTo(a.total));
@@ -269,7 +278,7 @@ public static class UpdateService
                     fs.Flush();
                     foreach (var o in owns) try { o.Dispose(); } catch { }
                     if (fs.Length < 1_000_000)
-                        return new CheckResult { ok = false, error = "文件过小(" + fs.Length + "B，疑似错误页)" };
+                        return new CheckResult { ok = false, error = "文件过小(" + fs.Length + "B，疑似错误页) ← " + Short(w.url) };
                     LogStore.I("[更新] 下载完成 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
                     return new CheckResult { ok = true, apkPath = path, usedMirror = w.url };
                 }
