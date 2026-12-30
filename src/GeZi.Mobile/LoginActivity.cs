@@ -509,6 +509,18 @@ public class LoginActivity : Activity
                 var p = ShareService.GetProvider(_kind);
                 using var cts = new System.Threading.CancellationTokenSource(20000);
                 var (ok, nick) = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
+                if (!ok)
+                {
+                    // 网络抖动重试一次：首次失败会把死连接从池里丢掉，第二次走新连接（修「网页能开但接口 Connection failure」）
+                    try
+                    {
+                        System.Threading.Tasks.Task.Delay(800).GetAwaiter().GetResult();
+                        var retry = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
+                        ok = retry.ok;
+                        nick = retry.nick;
+                    }
+                    catch { }
+                }
                 if (ok)
                 {
                     var rec = AccountStore.Get(_kind);

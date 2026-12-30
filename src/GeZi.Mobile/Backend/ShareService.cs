@@ -73,7 +73,15 @@ public static class ShareService
     {
         var p = GetProvider(share.Kind);
         if (!p.IsLoggedIn) throw new Exception(DisplayName(share.Kind) + " 未登录，请先到「账号」页登录");
-        var probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false);
+        ShareProbeResult probe;
+        try { probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false); }
+        catch (Exception ex)
+        {
+            // 网络抖动重试一次：死连接会被连接池丢弃，第二次走新连接（修「网页能开但解析说网络没通」）
+            LogStore.I("[解析] 首次探测失败，1秒后重试：" + ex.Message);
+            await System.Threading.Tasks.Task.Delay(1000, ct);
+            probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false);
+        }
         if (probe.Status != ShareProbeStatus.Alive)
             return (probe, new List<PanFileEntry>());
         var list = await p.ListShareAsync(share, null, ct).ConfigureAwait(false);

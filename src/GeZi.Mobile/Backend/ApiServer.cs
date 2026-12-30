@@ -361,7 +361,7 @@ public static class ApiServer
         catch (Exception ex) { return Err("无法打开外部播放器: " + ex.Message); }
     }
 
-    static readonly HttpClient _speedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+    static readonly HttpClient _speedHttp = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(8) };
 
     /// <summary>网盘测速:测首字节延时(TTFB)+ 实测吞吐。读首页正文最多 512KB / 6 秒。</summary>
     /// <summary>网络自检:对五个网盘域名并行做 DNS → TCP443 → HTTPS 首页三段探测,定位 Connection refused 断在哪一层。</summary>

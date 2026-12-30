@@ -30,8 +30,8 @@ public static class ExtraPan
 /// </summary>
 public sealed class BaiduProvider : IPanProvider
 {
-    static readonly HttpClient _api = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-    static readonly HttpClient _dl = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+    static readonly HttpClient _api = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(15) };
+    static readonly HttpClient _dl = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(30) };
     readonly SemaphoreSlim _gate = new(1, 1);
 
     string _randsk = "";
