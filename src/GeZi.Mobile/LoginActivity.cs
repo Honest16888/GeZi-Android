@@ -26,7 +26,7 @@ public class LoginActivity : Activity
         PanKind.Uc => "https://drive.uc.cn/",
         PanKind.Aliyun => "https://www.alipan.com/drive",
         PanKind.Xunlei => "https://pan.xunlei.com/",
-        PanKind.Pan115 => "https://web.115.com/",
+        PanKind.Pan115 => "https://115.com/",
         ExtraPan.Baidu => "https://pan.baidu.com/",
         _ => "https://pan.quark.cn/",
     };
