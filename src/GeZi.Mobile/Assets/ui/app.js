@@ -625,7 +625,7 @@ setTimeout(async () => {
     if (!chk.ok || !chk.hasUpdate) return;
     if (localStorage.getItem('gezi_skip_upd_' + chk.latest) === '1') return;
     const m = $('#updModalMsg');
-    if (m) m.textContent = '发现新版本 ' + chk.latest + '（当前 v' + chk.current + '）' + (chk.notes ? ' · ' + chk.notes.slice(0, 120) : '');
+    if (m) { const clean = String(chk.notes || '').replace(/[#*\x60>_]+/g, '').replace(/^\s*[-•]\s*/gm, ' ').replace(/\s+/g, ' ').trim(); m.textContent = '发现新版本 ' + chk.latest + '（当前 v' + chk.current + '）' + (clean ? ' · ' + clean.slice(0, 160) : ''); }
     $('#updModal').classList.remove('hidden');
     $('#btnUpdGo').onclick = () => {
       $('#updModal').classList.add('hidden');

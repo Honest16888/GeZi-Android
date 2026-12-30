@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.4.7**（versionCode 55）
+当前版本：**v1.4.8**（versionCode 56）
 
 ---
 
@@ -49,7 +49,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.7.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.7/GeZiMobile-v1.4.7.apk)（约 37 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.8.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.8/GeZiMobile-v1.4.8.apk)（约 37 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -151,6 +151,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.8 | 2026-12 | 更新体验：弹窗去 markdown、镜像列表换血、竞速零可用自动重试+分源报错 |
 | v1.4.7 | 2026-12 | 百度 sign 补抓（#9）：locals.get 异步适配器二阶段取回 sign/ts |
 | v1.4.6 | 2026-12 | 更新下载竞速 v2：2.5秒吞吐窗口选最快源（修「第一次快后面慢」） |
 | v1.4.5 | 2026-12 | 修复115登录无网页入口（并入桌面 UA+宽视口分支，同夸克/UC 方案） |
