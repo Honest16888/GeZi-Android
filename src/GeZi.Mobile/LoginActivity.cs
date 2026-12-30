@@ -497,11 +497,15 @@ public class LoginActivity : Activity
     void ValidateAndFinish(string hint)
     {
         _hint.Text = hint;
+        var pageUrl = "";
+        try { pageUrl = _web?.Url ?? ""; } catch { }
         System.Threading.Tasks.Task.Run(() =>
         {
             string msg;
             try
             {
+                // 每次校验前强制换新 provider —— 不用启动时缓存的旧 Cookie 校验
+                try { ShareService.InvalidateProvider(_kind); } catch { }
                 var p = ShareService.GetProvider(_kind);
                 using var cts = new System.Threading.CancellationTokenSource(20000);
                 var (ok, nick) = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
@@ -511,7 +515,18 @@ public class LoginActivity : Activity
                     if (rec != null && !string.IsNullOrEmpty(nick)) { rec.Name = nick; AccountStore.Save(_kind, rec); }
                     msg = "登录成功：" + nick;
                 }
-                else msg = "校验失败：" + (p.LastError ?? "未知原因");
+                else
+                {
+                    // 夸克/UC：WebView 已实际进入网盘页 = 服务端认可会话；接口层被风控时按通过处理（#10）
+                    var pageOk = (_kind == PanKind.Quark || _kind == PanKind.Uc)
+                        && pageUrl.Contains("/list") || (_kind == PanKind.Quark || _kind == PanKind.Uc) && pageUrl.Contains("/drive");
+                    if (pageOk)
+                    {
+                        LogStore.I("校验结果[" + _kind + "]: 接口校验未通过，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
+                        msg = "登录成功：页面已验证（接口被风控忽略）";
+                    }
+                    else msg = "校验失败：" + (string.IsNullOrEmpty(p.LastError) ? "账号接口未通过（Cookie 可能不全或被风控），请退出后重新登录" : p.LastError);
+                }
             }
             catch (Exception ex) { msg = "校验异常：" + ex.Message; }
             LogStore.I("校验结果[" + _kind + "]: " + msg);
