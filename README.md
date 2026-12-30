@@ -4,9 +4,9 @@
 > 分享链接解析、免转存直链、多线程下载、断点续传、边下边播、账号管理、深色模式。
 
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
-内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.4.5**（443 个提交）。
+内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.3.37**（versionCode 47）
+当前版本：**v1.4.0**（versionCode 48）
 
 ---
 
@@ -49,7 +49,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.3.37.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.3.37/GeZiMobile-v1.3.37.apk)（约 36 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.0.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.0/GeZiMobile-v1.4.0.apk)（约 36 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -151,6 +151,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.0 | 2026-12 | 同步上游 v2.5.0（202 提交）：卡99%/暂停建连/续传卡顿/无限重试/夸克线程硬顶/账号污染等引擎修复 |
 | v1.3.37 | 2026-12 | 修复取链失败任务表无痕（#6）：失败落 Failed 任务卡并显示错误原因 |
 | v1.3.36 | 2026-12 | 应用图标换回原项目 app-logo（#8，ZiTanIOI 建议），AGPL 复用上游资源 |
 | v1.3.35 | 2026-12 | 合入 PR#7（ZiTanIOI）：液态玻璃 UI 全面重设计 + Geist 字体 + Phosphor 图标；修复任务暂停无反应；按钮按压反馈 |

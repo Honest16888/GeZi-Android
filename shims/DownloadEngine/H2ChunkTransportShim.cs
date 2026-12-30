@@ -18,6 +18,9 @@ namespace GeZi.DownloadEngine.Transport
 
         public static void SetTargetStreams(int targetStreams) { }
 
+        // v2.5.0 起上游在暂停/建连路径调用此计数；回退传输无连接退役概念，空实现
+        public static void AddSuppressRetire(bool on) { }
+
         public string Name => "h2-shim";
 
         public Task<ChunkResponse> OpenAsync(ChunkRequest request, CancellationToken cancel)
