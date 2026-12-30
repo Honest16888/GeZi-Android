@@ -301,3 +301,7 @@ docker compose up -d --build
 [![Star History Chart](https://api.star-history.com/svg?repos=Honest16888/GeZi-Android&type=Date)](https://star-history.com/#Honest16888/GeZi-Android&Date)
 
 > 图表由 [star-history.com](https://star-history.com/#Honest16888/GeZi-Android&Date) 生成，点击可查看交互版（支持按周/按月切换）。喜欢本项目的话，欢迎点个 ⭐ Star 支持一下！
+
+📊 **README 访问人数**：![访客统计](https://visitor-badge.laobi.icu/badge?page_id=Honest16888.GeZi-Android)
+
+> 计数由 [visitor-badge.laobi.icu](https://visitor-badge.laobi.icu) 提供，每次加载本页 +1（GitHub 图片代理有缓存，数字会有少量延迟）。
