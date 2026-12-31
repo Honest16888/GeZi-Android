@@ -103,17 +103,63 @@ public static class ShareService
             probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false);
         }
 #if ANDROID
+        bool quarkBrowser = false;
+        string quarkBrowserStoken = "";
         if (share.Kind == PanKind.Quark && probe != null && probe.Status == ShareProbeStatus.Unknown
             && probe.Reason != null && (probe.Reason.Contains("网络没通") || probe.Reason.Contains("换不到分享凭证")))
         {
             // Android .NET 的 TLS 指纹被夸克风控（桌面能过、本机过不去）→ 用真实浏览器上下文重试
             var st = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
-            if (st.Length > 0) { LogStore.I("[解析] 夸克浏览器通道取到凭证，HTTP 通道被风控"); probe = new ShareProbeResult { Status = ShareProbeStatus.Alive }; }
+            if (st.Length > 0)
+            {
+                LogStore.I("[解析] 夸克浏览器通道取到凭证，HTTP 通道被风控");
+                probe = new ShareProbeResult { Status = ShareProbeStatus.Alive };
+                quarkBrowser = true;
+                quarkBrowserStoken = st;
+            }
             else probe = new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道也失败），过会儿再试" };
         }
 #endif
         if (probe.Status != ShareProbeStatus.Alive)
             return (probe, new List<PanFileEntry>());
+#if ANDROID
+        if (share.Kind == PanKind.Quark)
+        {
+            if (quarkBrowser)
+            {
+                // HTTP 已被风控（浏览器通道刚拿到凭证）：列表也直接走浏览器通道，别再请求注定失败的 HTTP 接口
+                try
+                {
+                    var wvList = await QuarkListFallbackAsync(share, null, null, ct, quarkBrowserStoken).ConfigureAwait(false);
+                    return (probe, wvList);
+                }
+                catch (Exception ex)
+                {
+                    LogStore.E("[解析] 夸克浏览器通道列目录失败: " + ex.Message);
+                    return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道列目录失败）：" + ex.Message }, new List<PanFileEntry>());
+                }
+            }
+            try
+            {
+                var list2 = await p.ListShareAsync(share, null, ct).ConfigureAwait(false);
+                return (probe, list2?.ToList() ?? new List<PanFileEntry>());
+            }
+            catch (Exception ex)
+            {
+                // 探测 HTTP 通了但列目录失败（连接抖动/风控）→ 同样用浏览器通道兜底
+                try
+                {
+                    var wvList = await QuarkListFallbackAsync(share, null, ex, ct).ConfigureAwait(false);
+                    return (probe, wvList);
+                }
+                catch (Exception ex2)
+                {
+                    LogStore.E("[解析] 夸克浏览器通道列目录失败: " + ex2.Message);
+                    return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道列目录失败）：" + ex2.Message }, new List<PanFileEntry>());
+                }
+            }
+        }
+#endif
         var list = await p.ListShareAsync(share, null, ct).ConfigureAwait(false);
         return (probe, list?.ToList() ?? new List<PanFileEntry>());
     }
@@ -146,7 +192,7 @@ public static class ShareService
             {
                 try { return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false); }
 #if ANDROID
-                catch (Exception ex) { return await QuarkDlinkFallbackAsync(share, files, ex, ct).ConfigureAwait(false); }
+                catch (Exception ex) { return await QuarkDlinkFallbackAsync(share, files, parentFid, ex, ct).ConfigureAwait(false); }
 #else
                 catch (Exception) { throw; }
 #endif
@@ -243,6 +289,10 @@ public static class ShareService
         e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() ?? "" : "";
     static long JLong(System.Text.Json.JsonElement e, string k) =>
         e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt64() : 0;
+    static bool JBool(System.Text.Json.JsonElement e, string k) =>
+        e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(k, out var v)
+        && (v.ValueKind == System.Text.Json.JsonValueKind.True
+            || (v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt64(out var n) && n == 1));
 
 #if ANDROID
     const string QuarkTokenUrl = "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/token?pr=ucpro&fr=pc";
@@ -254,7 +304,7 @@ public static class ShareService
     {
         var body = "{\"pwd_id\":\"" + (share.ShareId ?? "") + "\",\"passcode\":\"" + (share.Passcode ?? "") + "\"}";
         var r = await QuarkWv.FetchAsync("POST", QuarkTokenUrl, body, 15000).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:") || r == "\"PENDING\"") return "";
+        if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:") || r == "PENDING" || r == "\"PENDING\"") return "";
         try
         {
             using var d = System.Text.Json.JsonDocument.Parse(r);
@@ -264,19 +314,20 @@ public static class ShareService
     }
 
     /// <summary>浏览器通道分页拉夸克分享列表（HTTP 被 TLS 指纹风控时的兜底）。</summary>
-    static async Task<List<PanFileEntry>> QuarkListFallbackAsync(PanShareRef share, string parentFid, Exception cause, CancellationToken ct)
+    static async Task<List<PanFileEntry>> QuarkListFallbackAsync(PanShareRef share, string parentFid, Exception cause, CancellationToken ct, string stoken = null)
     {
-        LogStore.I("[解析] 夸克 HTTP 列表失败，改走浏览器通道：" + cause.Message);
-        var stoken = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
+        LogStore.I("[解析] 夸克列表走浏览器通道（" + (cause == null ? "HTTP 通道被风控" : cause.Message) + "）");
+        if (string.IsNullOrEmpty(stoken)) stoken = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
         if (stoken.Length == 0) throw new Exception("夸克浏览器通道也取不到分享凭证");
+        var pdir = string.IsNullOrEmpty(parentFid) ? "0" : parentFid;
         var out2 = new List<PanFileEntry>();
-        for (int page = 1; page <= 5; page++)
+        for (int page = 1; page <= 20; page++)
         {
             ct.ThrowIfCancellationRequested();
             var url = QuarkDetailUrl
                 + "&pwd_id=" + Uri.EscapeDataString(share.ShareId ?? "")
                 + "&stoken=" + Uri.EscapeDataString(stoken)
-                + "&pdir_fid=" + Uri.EscapeDataString(parentFid ?? "")
+                + "&pdir_fid=" + Uri.EscapeDataString(pdir)
                 + "&force=0&_page=" + page + "&_size=50&_fetch_banner=0"
                 + "&_sort=" + Uri.EscapeDataString("file_type:asc,updated_at:desc")
                 + "&ver=2&fetch_share_full_path=0";
@@ -292,8 +343,11 @@ public static class ShareService
                     Fid = JStr(it, "fid"),
                     Name = JStr(it, "file_name"),
                     Size = JLong(it, "size"),
-                    IsDir = JLong(it, "isdir") == 1 || JLong(it, "is_dir") == 1,
+                    // 夸克分享 detail 返回的目录标记是布尔 dir（isdir/is_dir 仅旧字段兜底）
+                    IsDir = JBool(it, "dir") || JLong(it, "isdir") == 1 || JLong(it, "is_dir") == 1,
                     Md5 = JStr(it, "md5"),
+                    // 分享文件 token 必须带走：file/download 的 fids_token 为空会被拒（41020 token 校验异常）
+                    Token = JStr(it, "share_fid_token"),
                 });
             }
             if (arr.GetArrayLength() < 50) break;
@@ -303,17 +357,34 @@ public static class ShareService
     }
 
     /// <summary>浏览器通道取夸克分享直链（file/download）。</summary>
-    static async Task<List<DownloadLink>> QuarkDlinkFallbackAsync(PanShareRef share, List<PanFileEntry> files, Exception cause, CancellationToken ct)
+    static async Task<List<DownloadLink>> QuarkDlinkFallbackAsync(PanShareRef share, List<PanFileEntry> files, string parentFid, Exception cause, CancellationToken ct)
     {
-        LogStore.I("[解析] 夸克 HTTP 直链失败，改走浏览器通道：" + cause.Message);
+        var why = cause == null ? "" : cause.Message;
+        LogStore.I("[解析] 夸克 HTTP 直链失败，改走浏览器通道：" + why);
         var stoken = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
-        if (stoken.Length == 0) throw new Exception("夸克浏览器通道也取不到分享凭证（HTTP：" + cause.Message + "）");
-        var fids = new System.Text.Json.JsonElement[files.Count];
+        if (stoken.Length == 0) throw new Exception("夸克浏览器通道也取不到分享凭证" + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
+        // share_fid_token 与 stoken 绑定：换了新 stoken 后必须用同一 stoken 重新列一次目录拿新鲜的 share_fid_token，
+        // 否则 file/download 会 41020「转存文件token校验异常」（UI 带回来的是上一个 stoken 签发的旧 token）。
+        var freshTok = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            var freshEntries = await QuarkListFallbackAsync(share, parentFid, null, ct, stoken).ConfigureAwait(false);
+            foreach (var e in freshEntries)
+                if (!string.IsNullOrEmpty(e.Fid) && !string.IsNullOrEmpty(e.Token)) freshTok[e.Fid] = e.Token;
+        }
+        catch (Exception ex) { LogStore.I("[解析] 夸克浏览器通道刷新分享文件 token 失败(用旧 token 继续): " + ex.Message); }
+        var tokens = new List<string>();
+        foreach (var f in files)
+        {
+            string t;
+            if (!string.IsNullOrEmpty(f.Fid) && freshTok.TryGetValue(f.Fid, out t) && !string.IsNullOrEmpty(t)) tokens.Add(t);
+            else tokens.Add(f.Token ?? "");
+        }
         var body = "{\"fids\":[" + string.Join(",", files.Select(f => "\"" + f.Fid + "\""))
-            + "],\"fids_token\":[" + string.Join(",", files.Select(f => "\"" + (f.Token ?? "") + "\""))
+            + "],\"fids_token\":[" + string.Join(",", tokens.Select(t => "\"" + t + "\""))
             + "],\"pwd_id\":\"" + (share.ShareId ?? "") + "\",\"stoken\":\"" + stoken + "\"}";
         var r = await QuarkWv.FetchAsync("POST", QuarkDlinkUrl, body, 20000).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:")) throw new Exception("夸克浏览器通道直链失败：" + r + "（HTTP：" + cause.Message + "）");
+        if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:")) throw new Exception("夸克浏览器通道直链失败：" + r + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
         using var d = System.Text.Json.JsonDocument.Parse(r);
         var data = d.RootElement.TryGetProperty("data", out var dd) ? dd : d.RootElement;
         var links = new List<DownloadLink>();

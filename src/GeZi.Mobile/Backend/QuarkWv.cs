@@ -1,5 +1,6 @@
 #if ANDROID
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Views;
@@ -19,6 +20,7 @@ public static class QuarkWv
     static WebView _wv;
     static TaskCompletionSource<bool> _loadTcs;
     static volatile bool _loaded;
+    static readonly SemaphoreSlim _fetchGate = new SemaphoreSlim(1, 1);
 
     public static bool Ready => _wv != null && _loaded;
 
@@ -80,8 +82,12 @@ public static class QuarkWv
     public static async Task<string> FetchAsync(string method, string url, string jsonBody, int timeoutMs = 15000)
     {
         if (!await EnsureLoadedAsync()) return "ERR:页面未就绪";
-        var bodyArg = string.IsNullOrEmpty(jsonBody) ? "null" : System.Text.Json.JsonSerializer.Serialize(jsonBody);
-        var p1 = @"(function(){
+        // 隐藏 WebView 只有一个 window.__gezi_qf 结果槽：启动时的登录复核与解析/取链并发会互相覆盖结果，这里串行化
+        await _fetchGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var bodyArg = string.IsNullOrEmpty(jsonBody) ? "null" : System.Text.Json.JsonSerializer.Serialize(jsonBody);
+            var p1 = @"(function(){
   window.__gezi_qf = null;
   try {
     var opt = { method: '" + method + @"', credentials: 'include',
@@ -94,22 +100,29 @@ public static class QuarkWv
   } catch(e) { window.__gezi_qf = 'ERR:' + e; }
   return 'P';
 })()";
-        var p2 = @"(function(){ return (typeof window.__gezi_qf === 'string') ? window.__gezi_qf : 'PENDING'; })()";
-        try
-        {
-            await EvalAsync(p1, 4000);
-            for (int i = 0; i < 20; i++)
+            var p2 = @"(function(){ return (typeof window.__gezi_qf === 'string') ? window.__gezi_qf : 'PENDING'; })()";
+            try
             {
-                await Task.Delay(400);
-                var v = await EvalAsync(p2, 4000);
-                if (v == "null" || string.IsNullOrEmpty(v)) continue;
-                if (v == "\"\"PENDING\"\"") continue;
-                if (v.Length >= 2 && v[0] == '"') v = System.Text.Json.JsonSerializer.Deserialize<string>(v) ?? v;
-                return v;
+                await EvalAsync(p1, 4000);
+                // 轮询等待 fetch 落地：EvaluateJavascript 返回的是 JSON 编码值（字符串带引号）；
+                // 旧代码把 PENDING 的引号写错（""PENDING""），导致 fetch 稍慢（>400ms）时直接把 "PENDING" 当响应返回，
+                // 上层 JSON 解析失败 → 被判「浏览器通道也失败」。这里统一先解 JSON 再判断 PENDING。
+                // 等待上限跟随调用方传入的 timeoutMs（原来写死 8 秒，网络稍慢/被限流就会误报超时）。
+                long deadline = Environment.TickCount64 + Math.Max(2000, timeoutMs);
+                while (Environment.TickCount64 < deadline)
+                {
+                    await Task.Delay(250);
+                    var v = await EvalAsync(p2, 4000);
+                    if (string.IsNullOrEmpty(v) || v == "null") continue;
+                    if (v.Length >= 2 && v[0] == '"') v = System.Text.Json.JsonSerializer.Deserialize<string>(v) ?? v;
+                    if (v.Length == 0 || v == "PENDING") continue;
+                    return v;
+                }
+                return "ERR:取响应超时";
             }
-            return "ERR:取响应超时";
+            catch (Exception ex) { return "ERR:" + ex.Message; }
         }
-        catch (Exception ex) { return "ERR:" + ex.Message; }
+        finally { _fetchGate.Release(); }
     }
 
     public static async Task<string> EvalAsync(string js, int timeoutMs)
