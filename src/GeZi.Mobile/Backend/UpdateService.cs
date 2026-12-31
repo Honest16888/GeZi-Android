@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.22";
+    public const string Version = "1.4.23";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -16,8 +16,12 @@ public static class UpdateService
 
     static readonly string[] Mirrors =
     {
-        "https://gh.monlor.com/",
+        // 并集策略：原始三源(用户网络历史可用) + 本机验证的两源 —— 镜像可用性因网络而异，
+        // 不再按单一网络裁剪；竞速自动淘汰不通的，魔数校验兜底质量
+        "https://ghfast.top/",
         "https://gh-proxy.com/",
+        "https://mirror.ghproxy.com/",
+        "https://gh.monlor.com/",
         "https://ghproxy.net/",
     };
 
