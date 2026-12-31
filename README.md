@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.4.28**（versionCode 76）
+当前版本：**v1.4.29**（versionCode 77）
 
 ---
 
@@ -51,7 +51,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.28.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.28/GeZiMobile-v1.4.28.apk)（约 39 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.29.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.29/GeZiMobile-v1.4.29.apk)（约 39 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -153,6 +153,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.29 | 2026-12 | 修复 Android 夸克解析/下载失败（#13 ZiTanIOI）：浏览器通道列表/直链兜底与 token 刷新，真机实测全链路 |
 | v1.4.28 | 2026-12 | 莫奈取色 Material You（#12 ZiTanIOI）：默认蓝/壁纸取色(Android12+)/图片取色 |
 | v1.4.27 | 2026-12 | 竞速根修：采样流被窗口取消毒 → 胜出后全新连接正式下载（修「胜出即 ObjectDisposed」） |
 | v1.4.17 | 2026-12 | 根治旧界面+新后端：no-store + 版本化 UI 地址 + GitHub 请求防缓存 |
