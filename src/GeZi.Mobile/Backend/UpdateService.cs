@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.18";
+    public const string Version = "1.4.19";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -179,7 +179,7 @@ public static class UpdateService
                         long total = 0;
                         var buf = new byte[81920];
                         using var win = CancellationTokenSource.CreateLinkedTokenSource(own.Token);
-                        win.CancelAfter(TimeSpan.FromMilliseconds(2500));
+                        win.CancelAfter(TimeSpan.FromMilliseconds(round == 0 ? 2500 : 5000));
                         try
                         {
                             while (true)
@@ -204,7 +204,7 @@ public static class UpdateService
                         return (url, resp, stream, chunks, total, own, apk);
                     }, own.Token));
                 }
-                Task.Delay(2500).GetAwaiter().GetResult();
+                Task.Delay(round == 0 ? 2500 : 5000).GetAwaiter().GetResult();
                 if (ct.IsCancellationRequested)
                 {
                     foreach (var o in owns) try { o.Cancel(); o.Dispose(); } catch { }
@@ -216,6 +216,7 @@ public static class UpdateService
                     var t = tasks[i];
                     if (t.IsCompletedSuccessfully && t.Result.total > 0 && t.Result.apk) scored.Add((t.Result.total, i));
                     else if (t.IsCompletedSuccessfully && t.Result.total > 0) lastErr += Short(candidates[i]) + " → 返回非APK内容(疑似错误页); ";
+                    else if (t.IsCompletedSuccessfully) lastErr += Short(candidates[i]) + " → 连接了但窗口内无数据; ";
                     else if (t.IsFaulted) lastErr += Short(candidates[i]) + " → " + (t.Exception?.GetBaseException().Message ?? "错误") + "; ";
                 }
                 scored.Sort((a, b) => b.total.CompareTo(a.total));
