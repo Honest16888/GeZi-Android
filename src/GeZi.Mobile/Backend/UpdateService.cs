@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.13";
+    public const string Version = "1.4.14";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -17,8 +17,8 @@ public static class UpdateService
     static readonly string[] Mirrors =
     {
         "https://gh.monlor.com/",
-        "https://ghproxy.cfd/",
-        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+        "https://ghproxy.net/",
     };
 
     public sealed class CheckResult
