@@ -11,7 +11,8 @@ public static class ExtraPan
 {
     public const PanKind Baidu = (PanKind)4;
     public const string Ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
-    public static readonly Regex BaiduShare = new Regex(@"(?:[\w-]+\.)*baidu\.com/s/1([A-Za-z0-9_-]{4,64})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // 支持三种分享链接形态：/s/1<surl>、/wap/init?surl=<surl>、/share/init?surl=<surl>
+    public static readonly Regex BaiduShare = new Regex(@"(?:[\w-]+\.)*baidu\.com/(?:s/1|(?:wap|share)/init\?(?:[^#\s]*?&)?surl=)([A-Za-z0-9_-]{4,64})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     public static readonly Regex BaiduPwdQuery = new Regex(@"[?&](?:pwd|password|passcode|code)=([A-Za-z0-9]{1,16})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     public static readonly Regex BaiduPwdCn = new Regex(@"(?<![/A-Za-z0-9])(?:提取码|提取碼|密码|密碼|访问码|訪問碼|分享码|口令)\s*[=:：]?\s*([A-Za-z0-9]{1,16})", RegexOptions.Compiled);
 }
@@ -174,6 +175,9 @@ public sealed class BaiduProvider : IPanProvider
         -62 => "需要验证码，请在浏览器打开该链接完成验证",
         -6 => "未登录或 Cookie 已失效，请到「账号」页退出后重新登录",
         105 or -7 or -11 or -2 or 2 => "分享链接无效或已失效",
+        113 => "签名校验失败（uk/参数不匹配）",
+        118 => "百度风控拦截（分享凭证/签名缺失或失效）",
+        8001 => "百度接口拒绝（参数或权限异常）",
         9019 => "分享验证失效，请重试",
         _ => $"百度返回 errno {errno}",
     };
@@ -339,19 +343,6 @@ public sealed class BaiduProvider : IPanProvider
             bool loggedFields = false;
             string uk = "";
 
-            // 先用官方 filemetas 快速换 dlink（无需 sign）——全部命中则完全跳过慢速列表翻页
-            foreach (var f0 in files)
-            {
-                if (f0.IsDir || dlinks.ContainsKey(f0.Fid)) continue;
-                var m0 = await FileMetasAsync(f0, shareRef, meta, cancel);
-                if (m0.Length > 0)
-                {
-                    dlinks[f0.Fid] = m0;
-                    foreach (var kv in wanted) kv.Value.Remove(f0.Fid);
-                    LogStore.I("[百度取链] filemetas 预取命中 fid=" + f0.Fid);
-                }
-            }
-
             foreach (var parent in parents)
             {
                 var need = wanted[parent];
@@ -446,27 +437,24 @@ public sealed class BaiduProvider : IPanProvider
                 {
                     if (meta.FileLinks.TryGetValue(f.Fid, out var fldl) && fldl.Length > 0)
                     {
-                        dl = fldl; // 分享页 yunData.file_list 自带 dlink（官方页面同款来源，无需 sign）
+                        dl = fldl; // 分享页 yunData.file_list 自带 dlink（仅根目录文件，老分享可能仍有）
                         LogStore.I("[百度取链] file_list dlink 命中 fid=" + f.Fid);
-                    }
-                    else if ((dl = await FileMetasAsync(f, shareRef, meta, cancel)).Length > 0)
-                    {
-                        LogStore.I("[百度取链] filemetas 直链 fid=" + f.Fid);
                     }
                     else
                     {
                     try
                     {
-                        dl = await ApiDownloadAsync(f, uk, meta, cancel); // 回退 api/download（sign/timestamp/bdstoken）
+                        // 官方分享页现用接口：POST /api/sharedownload（sekey + share_uk + shareid + sign/timestamp/jsToken）
+                        dl = await SharedownloadAsync(f, uk, shareRef.ShareId, meta, cancel);
                     }
                     catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
                     catch (Exception ex1)
                     {
-                        try { dl = await SharedownloadAsync(f, uk, shareRef.ShareId, meta, cancel); } // 网页端现用接口
+                        try { dl = await ApiDownloadAsync(f, uk, meta, cancel); } // 旧接口兜底
                         catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
                         catch (Exception ex2)
                         {
-                            // sharedownload 也被拦(118/8001等) → 转存到自己网盘再取直链（#9，方案来自 kotiyaNH iOS 实测）
+                            // 直链接口都被拦(118/8001等) → 转存到自己网盘再取直链（#9）
                             dl = await TransferRouteAsync(f, uk, shareRef, meta, cancel, ex1.Message + " → " + ex2.Message);
                         }
                     }
@@ -583,41 +571,6 @@ public sealed class BaiduProvider : IPanProvider
     // 分享页二阶段：读取 locals 适配器异步 get 回填的 sign/timestamp（#9 的 sign=0 根因候选）
     const string ScrapePhase2Js = @"(function(){ try { var s = window.__gezi_sig; return s ? s : {}; } catch(e){ return {}; } })()";
 
-    /// <summary>官方页面同款换直链：GET /api/filemetas?target=[{fs_id}]&amp;dlink=1 —— 只要 Cookie，无需 sign。
-    /// （页面字幕模块同款调用，实测 data:{target,text,dlink:1}）</summary>
-    async Task<string> FileMetasAsync(PanFileEntry f, PanShareRef share, PageMeta meta, CancellationToken ct)
-    {
-        var forms = new[]
-        {
-            "[{\"fs_id\":" + f.Fid + "}]",
-            "[\"" + (f.Token ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]",
-        };
-        foreach (var tgt in forms)
-        {
-            try
-            {
-                var url = "https://pan.baidu.com/api/filemetas?target=" + Uri.EscapeDataString(tgt)
-                        + "&dlink=1&text=1&app_id=250528&channel=chunlei&clienttype=0&web=1"
-                        + "&bdstoken=" + Uri.EscapeDataString(meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok())
-                        + "&shareid=" + Uri.EscapeDataString(meta.ShareId)
-                        + "&uk=" + Uri.EscapeDataString(meta.Uk);
-                using var req = Req(HttpMethod.Get, url, ShareCookie());
-                req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + share.ShareId);
-                using var resp = await _api.SendAsync(req, ct);
-                var body = await resp.Content.ReadAsStringAsync(ct);
-                var errno = ReadErrno(body);
-                if (errno != 0) { LogStore.E("[百度取链] filemetas errno " + errno); continue; }
-                using var d = JsonDocument.Parse(body);
-                var dl = DeepGet(d.RootElement, "dlink");
-                if (dl.Length > 0) { LogStore.I("[百度取链] filemetas 命中 dlen=" + dl.Length); return dl; }
-                LogStore.E("[百度取链] filemetas 无 dlink raw=" + body.Substring(0, Math.Min(240, body.Length)));
-            }
-            catch (OperationCanceledException) { throw new Exception("取链超时(15秒)，请稍后重试"); }
-            catch (Exception ex) { LogStore.E("[百度取链] filemetas 失败: " + ex.Message); }
-        }
-        return "";
-    }
-
     /// <summary>新版分享页 sign/timestamp 不在页面运行时里，由 tplconfig 接口下发。
     /// 实测：shareid 传分享码 post-auth 报 -12 —— 按参数形态依次重试（短码 shorturl / 数字 id + uk，带 pwd）。</summary>
     async Task FetchTplConfigAsync(PanShareRef share, string uk, PageMeta meta, CancellationToken ct)
@@ -679,9 +632,11 @@ public sealed class BaiduProvider : IPanProvider
         public string Sign = "";
         public string Timestamp = "";
         public string Bdstoken = "";
-        public string Uk = "";
-        public string ShareId = "";
+        public string Uk = "";      // 分享者 share_uk（不是当前登录用户的 uk）
+        public string ShareId = ""; // 数字 shareid（分享接口的 primaryid）
         public string JsToken = "";
+        public string Sekey = "";   // 分享凭证（decode 后的 randsk / currentSekey / BDCLND）
+        public string Vip = "0";
         public System.Collections.Generic.Dictionary<string, string> FileLinks = new();
     }
 
@@ -710,9 +665,14 @@ public sealed class BaiduProvider : IPanProvider
     if(!o.sign && x.sign) o.sign=x.sign;
     if(!o.ts && (x.timestamp||x.ts)) o.ts=x.timestamp||x.ts;
     if(!o.tok && x.bdstoken) o.tok=x.bdstoken;
-    if(!o.uk && x.uk && x.uk!=='0') o.uk=String(x.uk);
+    if(!o.uk && x.share_uk && String(x.share_uk)!=='0') o.uk=String(x.share_uk);
+    if(!o.uk && x.uk && String(x.uk)!=='0') o.uk=String(x.uk);
     if(!o.sid && x.shareid) o.sid=String(x.shareid);
+    if(!o.sekey && (x.currentSekey || x.sekey)) o.sekey=String(x.currentSekey || x.sekey);
+    if(!o.vip && String(x.is_svip)==='1') o.vip='2';
+    if(!o.vip && String(x.is_vip)==='1') o.vip='1';
   }
+  if(!o.sekey && window.currentSekey) o.sekey=String(window.currentSekey);
   if(!o.tok){
     try{
       var ss=document.getElementsByTagName('script');
@@ -749,7 +709,7 @@ public sealed class BaiduProvider : IPanProvider
           else if (typeof r === 'string' || typeof r === 'number') put(k, r);
         } catch(e){}
       };
-      fire('sign'); fire('timestamp'); fire('ts');
+      fire('sign'); fire('timestamp'); fire('ts'); fire('currentSekey'); fire('sekey');
     }
   }catch(e){}
   return o;
@@ -787,9 +747,11 @@ public sealed class BaiduProvider : IPanProvider
                                 if (pp.Value.ValueKind == JsonValueKind.String) meta.FileLinks[pp.Name] = pp.Value.GetString() ?? "";
                         }
                         var jtv = g("jt"); if (jtv.Length > 0) meta.JsToken = jtv;
+                        var skv = g("sekey"); if (skv.Length > 0) meta.Sekey = skv;
+                        var vpv = g("vip"); if (vpv.Length > 0) meta.Vip = vpv;
                         if (tries == 2 || meta.Sign.Length > 0)
                             LogStore.I("[百度取链] 运行时参数 sign=" + meta.Sign.Length + " ts=" + meta.Timestamp.Length + " tok=" + meta.Bdstoken.Length
-                                + " jt=" + meta.JsToken.Length + " dbg=" + g("dbg"));
+                                + " jt=" + meta.JsToken.Length + " uk=" + meta.Uk.Length + " sekey=" + meta.Sekey.Length + " dbg=" + g("dbg"));
                     }
                     // locals 是 get(key, cb) 异步适配器，同步属性读不到 sign —— 二阶段轮询取回（#9）
                     if (meta.Sign.Length == 0)
@@ -810,6 +772,12 @@ public sealed class BaiduProvider : IPanProvider
                                     meta.Sign = sg2;
                                     meta.Timestamp = ts2;
                                     LogStore.I("[百度取链] locals.get 取回 sign=" + sg2.Length + " ts=" + ts2.Length);
+                                }
+                                if (meta.Sekey.Length == 0)
+                                {
+                                    var sk2 = DeepGet(d2.RootElement, "currentSekey");
+                                    if (sk2.Length == 0) sk2 = DeepGet(d2.RootElement, "sekey");
+                                    if (sk2.Length > 0) meta.Sekey = sk2;
                                 }
                             }
                             catch { }
@@ -836,6 +804,11 @@ public sealed class BaiduProvider : IPanProvider
                 LogStore.I("[百度取链] 页面片段: " + html.Substring(0, Math.Min(400, html.Length)));
         }
         catch { }
+        // 分享凭证兜底：verify 返回的 randsk 是 URL 编码的 BDCLND，解码后即 extra.sekey 要的值
+        if (meta.Sekey.Length == 0 && !string.IsNullOrEmpty(_randsk))
+        {
+            try { meta.Sekey = Uri.UnescapeDataString(_randsk); } catch { meta.Sekey = _randsk; }
+        }
         _metaCache[s.ShareId] = meta;
         return meta;
     }
@@ -861,42 +834,63 @@ public sealed class BaiduProvider : IPanProvider
         return link;
     }
 
-    /// <summary>网页端现用的取链接口：api/sharedownload（sign/timestamp/bdstoken + fid_list）。</summary>
+    /// <summary>官方分享页现用的取链接口：POST /api/sharedownload。
+    /// 关键参数（2026-12 实测）：uk=分享者 share_uk（不是登录用户 uk）、primaryid=数字 shareid、
+    /// extra={"sekey": decode 后的 randsk/currentSekey/BDCLND}、type=dlink（单文件）、fid_list=JSON 数组、
+    /// 查询串带 sign/timestamp/bdstoken/jsToken/logid/channel/web/app_id/clienttype。
+    /// 缺 sekey 会 errno 118「违规操作，无法下载」；uk 用错会 errno 113；缺 sign/timestamp 会 errno 2。</summary>
     async Task<string> SharedownloadAsync(PanFileEntry f, string uk, string shareId, PageMeta meta, CancellationToken cancel)
     {
         var tok = meta.Bdstoken.Length > 0 ? meta.Bdstoken : SavedTok();
         var pid = meta.ShareId.Length > 0 ? meta.ShareId : shareId;
-        var url = $"https://pan.baidu.com/api/sharedownload?bdstoken={Uri.EscapeDataString(tok)}&fr=share&channel=chunlei&clienttype=1&app_id=250528&web=1";
+        var shareUk = meta.Uk.Length > 0 ? meta.Uk : uk;
+        var sekey = "";
+        if (!string.IsNullOrEmpty(_randsk))
+        {
+            try { sekey = Uri.UnescapeDataString(_randsk); } catch { sekey = _randsk; }
+        }
+        if (sekey.Length == 0) sekey = meta.Sekey ?? "";
+        if (sekey.Length == 0) sekey = ExtractStoken();
+        var url = "https://pan.baidu.com/api/sharedownload?channel=chunlei&web=1&app_id=250528&clienttype=0"
+            + "&bdstoken=" + Uri.EscapeDataString(tok);
+        var lg2 = LogId(); if (lg2.Length > 0) url += "&logid=" + Uri.EscapeDataString(lg2);
+        if (meta.JsToken.Length > 0) url += "&jsToken=" + Uri.EscapeDataString(meta.JsToken);
         if (meta.Sign.Length > 0) url += "&sign=" + Uri.EscapeDataString(meta.Sign);
         if (meta.Timestamp.Length > 0) url += "&timestamp=" + Uri.EscapeDataString(meta.Timestamp);
-        if (meta.JsToken.Length > 0) url += "&jsToken=" + Uri.EscapeDataString(meta.JsToken);
-        var lg2 = LogId(); if (lg2.Length > 0) url += "&logid=" + lg2;
+        var extra = JsonSerializer.Serialize(new Dictionary<string, string> { ["sekey"] = sekey });
         var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["encrypt"] = "0",
+            ["type"] = "dlink",
             ["product"] = "share",
-            ["uk"] = uk,
+            ["uk"] = shareUk,
             ["primaryid"] = pid,
-            ["fid_list"] = "[" + f.Fid + "]",
-            ["path"] = "",
-            ["extra"] = "{\"sekey\":\"" + ExtractStoken() + "\"}",
+            ["fid_list"] = JsonSerializer.Serialize(new[] { f.Fid ?? "" }),
+            ["extra"] = extra,
+            ["vip"] = meta.Vip.Length > 0 ? meta.Vip : "0",
         });
         using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
         req.Headers.TryAddWithoutValidation("User-Agent", ApiUa());
-        req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/");
+        req.Headers.TryAddWithoutValidation("Referer", "https://pan.baidu.com/s/1" + (shareId ?? ""));
         req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
         var ck = ShareCookie();
         if (ck.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", ck);
         using var resp = await _api.SendAsync(req, cancel);
         var rb = await resp.Content.ReadAsStringAsync(cancel);
         var errno = ReadErrno(rb);
-        if (errno != 0) throw new Exception($"取直链(sharedownload) errno {errno}：" + ErrnoMsg(errno) + "（bdstoken " + tok.Length + "字）");
+        if (errno != 0)
+        {
+            var msg = "";
+            try { using var ed = JsonDocument.Parse(rb); msg = JStr(ed.RootElement, "show_msg"); if (msg.Length == 0) msg = JStr(ed.RootElement, "errmsg"); } catch { }
+            throw new Exception($"取直链(sharedownload) errno {errno}：" + ErrnoMsg(errno) + (msg.Length > 0 ? "（" + msg + "）" : "") + "（bdstoken " + tok.Length + "字 sekey " + sekey.Length + "字）");
+        }
         using var d = JsonDocument.Parse(rb);
         var root = d.RootElement;
         var link = root.TryGetProperty("dlink", out var e1) ? e1.GetString() ?? "" : "";
         if (link.Length == 0 && root.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array && arr.GetArrayLength() > 0)
             link = arr[0].TryGetProperty("dlink", out var e2) ? e2.GetString() ?? "" : "";
-        if (link.Length == 0) throw new Exception("sharedownload 未返回直链（bdstoken " + tok.Length + "字）");
+        if (link.Length == 0) throw new Exception("sharedownload 未返回直链（bdstoken " + tok.Length + "字 sekey " + sekey.Length + "字）");
+        LogStore.I("[百度取链] sharedownload 命中 dlen=" + link.Length);
         return link;
     }
 
