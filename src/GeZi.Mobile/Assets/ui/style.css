@@ -559,3 +559,16 @@ li.file .sz{flex:none;color:var(--sub);font-size:12px;line-height:16px;font-vari
   .appbar,.dock{width:calc(100% - var(--s-200))}
   .grid-2{grid-template-columns:1fr}
 }
+
+/* ---- 关于卡片头图区（v1.4.33） ---- */
+.about-hero{display:flex;flex-direction:column;align-items:center;gap:var(--s-75);padding:var(--s-100) 0 var(--s-25);text-align:center}
+.about-logo{width:72px;height:72px;border-radius:var(--r-2xl);box-shadow:var(--acc-shadow)}
+.about-name{font-weight:700;font-size:17px;color:var(--fg);letter-spacing:.2px}
+.about-badges{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:var(--r-full);border:1px solid var(--line);background:var(--surface-2);color:var(--sub)}
+.pill-ver{background:var(--acc-soft);color:var(--acc);border-color:var(--acc-ring)}
+.pill-code{background:rgba(167,139,250,.14);color:#A78BFA;border-color:rgba(167,139,250,.3)}
+.pill-and{background:var(--ok-soft);color:var(--ok);border-color:rgba(74,222,128,.3)}
+.pill-lic{background:var(--warn-soft);color:var(--warn);border-color:rgba(246,196,83,.3)}
+.pill-up{background:var(--surface-3);color:var(--sub)}
+.about-tag{font-size:12px;color:var(--mute);line-height:1.6;margin-top:2px}

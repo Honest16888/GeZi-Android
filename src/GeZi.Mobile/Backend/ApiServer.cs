@@ -652,6 +652,7 @@ public static class ApiServer
             platform = "headless",
 #endif
             version = UpdateService.Version,
+            versionCode = UpdateService.VersionCode,
         };
     }
 

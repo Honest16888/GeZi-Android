@@ -380,6 +380,7 @@ async function refreshState() {
       '<span class="pill' + (a.loggedIn ? ' on' : '') + '"><i class="dot" aria-hidden="true"></i>' + esc(a.name) + '</span>'
     ).join('');
     window.__state = st;
+    try { if (st.version) $('#pillVer').textContent = 'v' + st.version; if (st.versionCode) $('#pillCode').textContent = 'versionCode ' + st.versionCode; } catch (e) { }
     var hd = document.getElementById('homeDir');
     if (hd) hd.textContent = st.outDir || '公共下载/GeZi';
     var ac = document.getElementById('acctCard');

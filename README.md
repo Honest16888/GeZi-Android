@@ -17,7 +17,7 @@
 > 分享链接解析 · 免转存直链 · 多线程下载 · 断点续传 · 边下边播 · 账号管理 · 深色模式 · 莫奈取色
 
 <p align="center">
-  <b>当前版本 <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">v1.4.32</a></b>（versionCode 80）
+  <b>当前版本 <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">v1.4.33</a></b>（versionCode 81）
   · <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">📥 下载安装</a>
   · <a href="https://github.com/Honest16888/GeZi-Android/releases">📦 历史版本</a>
 </p>
@@ -68,7 +68,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.32.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.32/GeZiMobile-v1.4.32.apk)（约 39 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.33.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.33/GeZiMobile-v1.4.33.apk)（约 39 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -170,6 +170,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.33 | 2027-01 | 关于卡片头图美化：logo+五徽章行（版本/versionCode 动态注入）+主题令牌自适应 |
 | v1.4.32 | 2026-12 | 百度取链官方协议修复（#14 ZiTanIOI）：wap/init?surl + sharedownload 官方参数（#9） |
 | v1.4.31 | 2026-12 | 夸克直链三组参数依次尝试 + 完整诊断日志（share_fid_token 命中数/tokens空数/响应原文） |
 | v1.4.30 | 2026-12 | 修复夸克直链 quark23018：浏览器通道列表补取 share_fid_token |
