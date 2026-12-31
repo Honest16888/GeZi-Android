@@ -353,7 +353,8 @@ public static class ShareService
             }
             if (arr.GetArrayLength() < 50) break;
         }
-        LogStore.I("[解析] 夸克浏览器通道列表 " + out2.Count + " 项");
+        int tokHit = out2.Count(x => !string.IsNullOrEmpty(x.Token));
+        LogStore.I("[解析] 夸克浏览器通道列表 " + out2.Count + " 项，share_fid_token 命中 " + tokHit + " 项");
         return out2;
     }
 
@@ -384,8 +385,33 @@ public static class ShareService
         var body = "{\"fids\":[" + string.Join(",", files.Select(f => "\"" + f.Fid + "\""))
             + "],\"fids_token\":[" + string.Join(",", tokens.Select(t => "\"" + t + "\""))
             + "],\"pwd_id\":\"" + (share.ShareId ?? "") + "\",\"stoken\":\"" + stoken + "\"}";
-        var r = await QuarkWv.FetchAsync("POST", QuarkDlinkUrl, body, 20000).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:")) throw new Exception("夸克浏览器通道直链失败：" + r + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
+        LogStore.I("[解析] 夸克直链请求 fids=" + files.Count + " tokens空=" + tokens.Count(t => string.IsNullOrEmpty(t)) + " pwd_id=" + share.ShareId);
+        // 与上游一致的三组查询参数依次尝试（entry=ft → uc_param_str → fr=android），都带完整身份档案 pr/fr/sys/ve
+        var dlinkBases = new[]
+        {
+            "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc&sys=win32&ve=3.14.2&entry=ft",
+            "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc&sys=win32&ve=3.14.2&uc_param_str=",
+            "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=android&sys=win32&ve=3.14.2&uc_param_str=",
+        };
+        string r = null;
+        string lastRaw = "";
+        foreach (var du in dlinkBases)
+        {
+            var rr = await QuarkWv.FetchAsync("POST", du, body, 20000).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(rr) || rr.StartsWith("ERR:")) { lastRaw = rr; continue; }
+            bool hasData;
+            try
+            {
+                using var probe = System.Text.Json.JsonDocument.Parse(rr);
+                var pd = probe.RootElement.TryGetProperty("data", out var pdd) ? pdd : probe.RootElement;
+                hasData = pd.ValueKind == System.Text.Json.JsonValueKind.Array && pd.GetArrayLength() > 0;
+            }
+            catch { hasData = false; }
+            if (hasData) { r = rr; break; }
+            lastRaw = rr;
+        }
+        if (string.IsNullOrEmpty(r))
+            throw new Exception("夸克浏览器通道直链失败(三组参数均无数据)：" + lastRaw.Substring(0, Math.Min(240, lastRaw.Length)) + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
         using var d = System.Text.Json.JsonDocument.Parse(r);
         var data = d.RootElement.TryGetProperty("data", out var dd) ? dd : d.RootElement;
         var links = new List<DownloadLink>();

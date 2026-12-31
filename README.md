@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.4.30**（versionCode 78）
+当前版本：**v1.4.31**（versionCode 79）
 
 ---
 
@@ -51,7 +51,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.30.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.30/GeZiMobile-v1.4.30.apk)（约 39 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.31.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.31/GeZiMobile-v1.4.31.apk)（约 39 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
