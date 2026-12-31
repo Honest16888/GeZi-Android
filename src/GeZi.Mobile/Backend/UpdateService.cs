@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.24";
+    public const string Version = "1.4.25";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -229,10 +229,33 @@ public static class UpdateService
                 for (int i = 0; i < tasks.Count; i++)
                 {
                     var t = tasks[i];
-                    if (t.IsCompletedSuccessfully && t.Result.total > 0 && t.Result.apk) scored.Add((t.Result.total, i));
-                    else if (t.IsCompletedSuccessfully && t.Result.total > 0) lastErr += Short(candidates[i]) + " → 返回非APK内容(疑似错误页); ";
-                    else if (t.IsCompletedSuccessfully) lastErr += Short(candidates[i]) + " → 连接了但窗口内无数据; ";
-                    else if (t.IsFaulted) lastErr += Short(candidates[i]) + " → " + (t.Exception?.GetBaseException().Message ?? "错误") + "; ";
+                    var tag = "第" + (round + 1) + "轮 " + Short(candidates[i]);
+                    if (t.IsCompletedSuccessfully && t.Result.total > 0 && t.Result.apk)
+                    {
+                        scored.Add((t.Result.total, i));
+                        LogStore.I("[更新] " + tag + " → 真包候选(" + (t.Result.total / 1024) + "KB)");
+                    }
+                    else if (t.IsCompletedSuccessfully && t.Result.total > 0)
+                    {
+                        lastErr += Short(candidates[i]) + " → 返回非APK内容(疑似错误页); ";
+                        LogStore.I("[更新] " + tag + " → 非APK内容(疑似错误页)");
+                    }
+                    else if (t.IsCompletedSuccessfully)
+                    {
+                        lastErr += Short(candidates[i]) + " → 连接了但窗口内无数据; ";
+                        LogStore.I("[更新] " + tag + " → 窗口内无数据");
+                    }
+                    else if (t.IsFaulted)
+                    {
+                        var m = t.Exception?.GetBaseException().Message ?? "错误";
+                        if (m.Contains("ObjectDisposed")) m = "连接被中止(SSL)";
+                        lastErr += Short(candidates[i]) + " → " + m + "; ";
+                        LogStore.I("[更新] " + tag + " → " + m);
+                    }
+                    else
+                    {
+                        LogStore.I("[更新] " + tag + " → 仍在进行(未返回)");
+                    }
                 }
                 scored.Sort((a, b) => b.total.CompareTo(a.total));
                 if (scored.Count == 0)
@@ -305,12 +328,22 @@ public static class UpdateService
             }
             catch (Exception ex)
             {
-                return new CheckResult { ok = false, error = ex.GetBaseException().Message };
+                var baseEx = ex.GetBaseException();
+                LogStore.E("[更新] 下载异常 " + baseEx.GetType().Name + ": " + baseEx.Message);
+                var msg = baseEx.GetType().Name.Contains("ObjectDisposed") || baseEx.Message.Contains("ObjectDisposed")
+                    ? "更新内部错误(连接被提前释放)，请重试；若反复出现把运行日志发我"
+                    : baseEx.Message;
+                return new CheckResult { ok = false, error = msg };
             }
         }
         catch (Exception ex)
         {
-            return new CheckResult { ok = false, error = ex.GetBaseException().Message };
+            var topEx = ex.GetBaseException();
+            LogStore.E("[更新] 顶层异常 " + topEx.GetType().Name + ": " + topEx.Message);
+            var topMsg = topEx.GetType().Name.Contains("ObjectDisposed") || topEx.Message.Contains("ObjectDisposed")
+                ? "更新内部错误(连接被提前释放)，请重试；若反复出现把运行日志发我"
+                : topEx.Message;
+            return new CheckResult { ok = false, error = topMsg };
         }
         finally
         {
