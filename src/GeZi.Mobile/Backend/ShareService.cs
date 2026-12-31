@@ -29,6 +29,26 @@ public static class ShareService
         }
     }
 
+    /// <summary>校验失败的可读原因：夸克/UC 适配器的 LastError 恒为空串（桌面端另有 Cookie 结构推断），
+    /// 真实原因在引擎的 PanLoginState 分类结论里；统一在这里取出，日志与提示不再出现「原因未知」。</summary>
+    public static string ValidateFailReason(IPanProvider p)
+    {
+        if (p == null) return "";
+        try
+        {
+            var err = p.LastError ?? "";
+            if (!string.IsNullOrEmpty(err)) return err;
+        }
+        catch { }
+        try
+        {
+            var st = (p as IPanLoginStateSource)?.LoginState;
+            if (st != null && !string.IsNullOrEmpty(st.Reason)) return st.Reason;
+        }
+        catch { }
+        return "";
+    }
+
     public static void InvalidateProvider(PanKind kind)
     {
         lock (_lock)

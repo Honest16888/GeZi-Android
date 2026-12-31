@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using GeZi.Core.Api;
+using GeZi.Providers.Shared;
 
 namespace GeZi.Mobile.Backend;
 
@@ -43,7 +44,8 @@ public static class ApiServer
         LogStore.I("API 服务已启动: http://127.0.0.1:" + Port);
     }
 
-    /// <summary>启动3秒后后台复核各网盘登录态：过期 Cookie → 账号页如实显示未登录（仅判明确鉴权失败，网络异常保持已登录）。</summary>
+    /// <summary>启动3秒后后台复核各网盘登录态：过期 Cookie → 账号页如实显示未登录（仅判明确鉴权失败，网络异常保持已登录）。
+    /// 失败原因优先取引擎 PanLoginState 分类结论（夸克等适配器的 LastError 恒为空，只读它就只能报「原因未知」）。</summary>
     public static void StartValidators()
     {
         _ = System.Threading.Tasks.Task.Run(async () =>
@@ -52,23 +54,82 @@ public static class ApiServer
             foreach (var k in new[] { PanKind.Quark, PanKind.Uc, PanKind.Aliyun, PanKind.Xunlei, ExtraPan.Baidu, PanKind.Pan115 })
             {
                 if (!AccountStore.IsLoggedIn(k)) continue;
+                var name = ShareService.DisplayName(k);
                 try
                 {
                     using var cts = new System.Threading.CancellationTokenSource(12000);
                     var p = ShareService.GetProvider(k);
                     var (ok, _) = await p.ValidateAsync(cts.Token).ConfigureAwait(false);
                     var err = p.LastError ?? "";
-                    if (ok) { AccountStore.MarkAlive(k); LogStore.I("登录态复核[" + ShareService.DisplayName(k) + "]: 有效"); }
+                    var state = (p as IPanLoginStateSource)?.LoginState;
+#if ANDROID
+                    // 夸克：Android 上 .NET HttpClient 被风控(TLS 指纹)，接口复核常失败；改走隐藏 WebView 浏览器通道
+                    // 在 pan.quark.cn 同源上下文里 fetch account/info（真实 Chrome 指纹 + Cookie）再确认一次。
+                    if (!ok && k == PanKind.Quark && (state == null || state.Status != PanLoginStatus.Expired))
+                    {
+                        var nick = await QuarkWvValidateAsync().ConfigureAwait(false);
+                        if (!string.IsNullOrEmpty(nick))
+                        {
+                            AccountStore.MarkAlive(k);
+                            LogStore.I("登录态复核[" + name + "]: 有效(浏览器通道" + (nick == "已登录用户" ? "" : ": " + nick) + ")");
+                            continue;
+                        }
+                    }
+#endif
+                    if (ok)
+                    {
+                        AccountStore.MarkAlive(k);
+                        LogStore.I("登录态复核[" + name + "]: 有效");
+                    }
+                    else if (state != null && state.Status == PanLoginStatus.Expired)
+                    {
+                        AccountStore.MarkDead(k);
+                        var why = !string.IsNullOrEmpty(state.Reason) ? state.Reason : (string.IsNullOrEmpty(err) ? "原因未知" : err);
+                        LogStore.I("登录态复核[" + name + "]: 已失效(" + why + ")");
+                    }
+                    else if (state != null)
+                    {
+                        // Unknown / NetworkUnreachable：保留凭证稍后重试，但日志写出分类器给出的真实原因
+                        var why = !string.IsNullOrEmpty(state.Reason) ? state.Reason : (string.IsNullOrEmpty(err) ? "原因未知" : err);
+                        LogStore.I("登录态复核[" + name + "]: 结果存疑(" + why + ")，保持已登录");
+                    }
                     else if (err.Contains("未登录") || err.Contains("无效") || err.Contains("过期") || err.Contains("失效") || err.Contains("401")
                         || err.Contains("invalid") || err.Contains("Invalid") || err.Contains("Expired") || err.Contains("expired")
                         || err.Contains("unauthenticated") || err.Contains("认证失败"))
-                    { AccountStore.MarkDead(k); LogStore.I("登录态复核[" + ShareService.DisplayName(k) + "]: 已失效(" + err + ")"); }
-                    else LogStore.I("登录态复核[" + ShareService.DisplayName(k) + "]: 结果存疑(" + (string.IsNullOrEmpty(err) ? "原因未知" : err) + ")，保持已登录");
+                    {
+                        AccountStore.MarkDead(k);
+                        LogStore.I("登录态复核[" + name + "]: 已失效(" + err + ")");
+                    }
+                    else LogStore.I("登录态复核[" + name + "]: 结果存疑(" + (string.IsNullOrEmpty(err) ? "原因未知" : err) + ")，保持已登录");
                 }
-                catch (Exception ex) { LogStore.I("登录态复核[" + ShareService.DisplayName(k) + "]: 网络异常，保持已登录 " + ex.Message); }
+                catch (Exception ex) { LogStore.I("登录态复核[" + name + "]: 网络异常，保持已登录 " + ex.Message); }
             }
         });
     }
+
+#if ANDROID
+    /// <summary>夸克浏览器通道复核：在 QuarkWv 的 pan.quark.cn 页面上下文里 fetch account/info。
+    /// 返回昵称（至少「已登录用户」）表示有效；返回 null 表示拿不到正面证据（不改登录态）。</summary>
+    static async Task<string> QuarkWvValidateAsync()
+    {
+        try
+        {
+            var r = await QuarkWv.FetchAsync("GET", "https://pan.quark.cn/account/info?fr=pc&platform=pc", null, 15000).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:")) return null;
+            using var d = JsonDocument.Parse(r);
+            var root = d.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data)
+                && data.ValueKind == JsonValueKind.Object && data.EnumerateObject().Any())
+            {
+                string nick = "";
+                if (data.TryGetProperty("nickname", out var nn) && nn.ValueKind == JsonValueKind.String) nick = nn.GetString() ?? "";
+                return string.IsNullOrEmpty(nick) ? "已登录用户" : nick;
+            }
+            return null;
+        }
+        catch (Exception ex) { LogStore.I("夸克浏览器通道复核异常: " + ex.Message); return null; }
+    }
+#endif
 
     public static void Stop()
     {
@@ -733,7 +794,8 @@ public static class ApiServer
                 rec.Name = nick;
                 AccountStore.Save(kind, rec);
             }
-            return Ok(new { ok, nick, error = ok ? "" : (p.LastError ?? "校验失败") });
+            var why = ShareService.ValidateFailReason(p);
+            return Ok(new { ok, nick, error = ok ? "" : (string.IsNullOrEmpty(why) ? "校验失败" : why) });
         }
         catch (Exception ex)
         {
