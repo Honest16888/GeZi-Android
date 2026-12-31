@@ -297,7 +297,8 @@ public static class ShareService
 #if ANDROID
     const string QuarkTokenUrl = "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/token?pr=ucpro&fr=pc";
     const string QuarkDetailUrl = "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/detail?pr=ucpro&fr=pc";
-    const string QuarkDlinkUrl = "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc&entry=ft";
+    // 完整身份档案参数（PanClientProfile Quark：pr/fr/sys/ve）——缺 sys/ve 会被判受限客户端，回 quark23018「download file size limit」
+    const string QuarkDlinkUrl = "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc&sys=win32&ve=3.14.2&entry=ft";
 
     /// <summary>浏览器通道取夸克分享凭证（stoken）；失败返回空串。</summary>
     static async Task<string> QuarkTokenAsync(PanShareRef share, CancellationToken ct)
