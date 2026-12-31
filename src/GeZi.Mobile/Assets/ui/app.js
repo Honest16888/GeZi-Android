@@ -41,6 +41,88 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+/* ---------- 外观主题：跟随系统（默认）/ 浅色 / 深色 ---------- */
+const THEME_KEY = 'gezi_theme';
+const THEME_PREFS = ['system', 'light', 'dark'];
+let sysIsLight = false;
+function themePref() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return (v === 'light' || v === 'dark' || v === 'system') ? v : 'system';
+  } catch (e) { return 'system'; }
+}
+function readSystemLight() {
+  try {
+    // Android 宿主注入了主题桥：prefers-color-scheme 在 WebView 里跟随的是应用主题(恒 dark)，只有宿主知道系统真实深浅色
+    if (window.GeZiTheme && window.GeZiTheme.systemDark) {
+      const v = window.GeZiTheme.systemDark();
+      return !(v === '1' || v === true || v === 1);
+    }
+  } catch (e) { }
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches); }
+  catch (e) { return false; }
+}
+function resolvedTheme() {
+  const p = themePref();
+  if (p === 'light' || p === 'dark') return p;
+  return sysIsLight ? 'light' : 'dark';
+}
+let lastThemePosted = '';
+function applyTheme() {
+  const pref = themePref();
+  const theme = resolvedTheme();
+  const root = document.documentElement;
+  root.dataset.themePref = pref;
+  root.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#FFFFFF' : '#000000');
+  $$('#themeCard .seg-btn').forEach(b => {
+    const on = b.dataset.themePref === pref;
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('tabindex', on ? '0' : '-1');
+  });
+  const hint = document.getElementById('themeHint');
+  if (hint) {
+    hint.textContent = pref === 'system'
+      ? ('正在跟随系统外观（当前' + (theme === 'light' ? '浅色' : '深色') + '），切换系统深色模式时自动变化')
+      : ('已手动设为' + (theme === 'light' ? '浅色' : '深色') + '主题，点「跟随系统」可恢复自动切换');
+  }
+  const dark = theme !== 'light';
+  if (lastThemePosted !== String(dark)) {
+    lastThemePosted = String(dark);
+    post('/api/ui/theme', { dark: dark }).catch(function () { });
+  }
+}
+function setThemePref(pref) {
+  if (THEME_PREFS.indexOf(pref) < 0) pref = 'system';
+  try { localStorage.setItem(THEME_KEY, pref); } catch (e) { }
+  applyTheme();
+}
+window.__setSystemDark = function (dark) {
+  sysIsLight = !dark;
+  if (themePref() === 'system') applyTheme();
+};
+window.__refreshTheme = function () {
+  sysIsLight = readSystemLight();
+  applyTheme();
+};
+(function initTheme() {
+  sysIsLight = readSystemLight();
+  applyTheme();
+  try {
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = function (ev) { sysIsLight = !!ev.matches; if (themePref() === 'system') applyTheme(); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  } catch (e) { }
+  $$('#themeCard .seg-btn').forEach(b => {
+    b.onclick = () => setThemePref(b.dataset.themePref);
+    b.onkeydown = ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setThemePref(b.dataset.themePref); }
+    };
+  });
+})();
+
 /* ---------- 导航（玻璃胶囊底栏） ---------- */
 function moveInd(a) {
   const ind = $('#navInd');
@@ -600,7 +682,7 @@ $('#btnChlog').onclick = () => {
 /* 设置卡片折叠：保留既有「全卡片折叠」，换成带旋转箭头的折叠按钮 */
 document.querySelectorAll('#page-set .card').forEach(card => {
   const h = card.querySelector('h3');
-  if (!h || card.querySelector('#chlog')) return;
+  if (!h || card.querySelector('#chlog') || card.hasAttribute('data-static')) return;
   const kids = Array.from(card.children).filter(el => el !== h);
   if (!kids.length) return;
   const body = document.createElement('div');

@@ -16,6 +16,9 @@ public static class ApiServer
     static volatile bool _running;
     public static int Port { get; private set; }
 
+    /// <summary>WebView 切换主题(浅色/深色)时回调宿主更新系统状态栏/导航栏；Headless 无宿主时为 null。</summary>
+    public static Action<bool> UiThemeChanged;
+
     static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
     public static void Start(int port = 49527)
@@ -536,6 +539,7 @@ public static class ApiServer
             if (p == "/api/task" && req.Method == "POST") return (200, TaskAction(req.Body), "application/json");
             if (p == "/api/settings" && req.Method == "GET") return (200, Ok(SettingsStore.Load()), "application/json");
             if (p == "/api/settings" && req.Method == "POST") return (200, SaveSettings(req.Body), "application/json");
+            if (p == "/api/ui/theme" && req.Method == "POST") return (200, UiTheme(req.Body), "application/json");
             if (p == "/api/account" && req.Method == "POST") return (200, SaveAccount(req.Body), "application/json");
             if (p == "/api/account" && req.Method == "DELETE") return (200, DeleteAccount(req.Body), "application/json");
             if (p == "/api/login" && req.Method == "POST") return (200, OpenLogin(req.Body), "application/json");
@@ -748,6 +752,29 @@ public static class ApiServer
         s.Agreed = cur.Agreed || s.Agreed;
         SettingsStore.Save(s);
         return Ok(new { ok = true });
+    }
+
+    /// <summary>WebView 应用主题后通知宿主（MainActivity 据此同步系统栏颜色）；Headless 下无宿主回调，直接返回。</summary>
+    static string UiTheme(string body)
+    {
+        try
+        {
+            bool dark = true;
+            if (!string.IsNullOrEmpty(body))
+            {
+                using var d = JsonDocument.Parse(body);
+                if (d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.TryGetProperty("dark", out var e))
+                {
+                    if (e.ValueKind == JsonValueKind.True) dark = true;
+                    else if (e.ValueKind == JsonValueKind.False) dark = false;
+                    else if (e.ValueKind == JsonValueKind.String) dark = e.GetString() != "0" && !string.Equals(e.GetString(), "false", StringComparison.OrdinalIgnoreCase);
+                    else if (e.ValueKind == JsonValueKind.Number) dark = !e.TryGetInt32(out var n) || n != 0;
+                }
+            }
+            try { UiThemeChanged?.Invoke(dark); } catch { }
+            return Ok(new { ok = true, dark });
+        }
+        catch (Exception ex) { return Err(ex.Message); }
     }
 
     sealed class AcctReq
