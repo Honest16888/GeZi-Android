@@ -41,6 +41,210 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+/* ---------- 莫奈取色：壁纸 (Android 12+) / 图片 → Material You 配色 ---------- */
+const COLOR_KEY = 'gezi_color';          // default | wallpaper | image
+const SEED_KEY = 'gezi_monet_seed';      // 图片取色得到的种子色 (ARGB 无符号十进制)
+const CACHE_KEY = 'gezi_monet_cache';    // 已算好的 CSS 变量缓存 { light, dark }，供首屏脚本防闪
+const MONET_VARS = ['--acc', '--acc-ink', '--acc-press', '--acc-soft', '--acc-soft-2', '--acc-ring', '--acc-shadow', '--sel', '--glass-pill-bg'];
+let monetVars = null;
+try {
+  const c = localStorage.getItem(CACHE_KEY);
+  if (c) { const j = JSON.parse(c); if (j && j.light && j.dark) monetVars = j; }
+} catch (e) { }
+let monetPickPending = false;
+
+function colorMode() {
+  try { const v = localStorage.getItem(COLOR_KEY); return (v === 'wallpaper' || v === 'image') ? v : 'default'; }
+  catch (e) { return 'default'; }
+}
+function supportsWallpaper() {
+  try {
+    if (!(window.GeZiTheme && window.GeZiTheme.apiLevel && window.GeZiTheme.wallpaperSeed)) return false;
+    return parseInt(window.GeZiTheme.apiLevel(), 10) >= 31;
+  } catch (e) { return false; }
+}
+function supportsNativePick() {
+  try { return !!(window.GeZiTheme && window.GeZiTheme.pickImage); } catch (e) { return false; }
+}
+function effectiveColorMode() {
+  const m = colorMode();
+  return (m === 'wallpaper' && !supportsWallpaper()) ? 'default' : m;
+}
+function monetRgba(hex, a) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+function buildMonetVars(seed) {
+  if (!window.GeZiMonet || !seed) return null;
+  try {
+    const G = window.GeZiMonet;
+    const th = G.themeFromSourceColor(seed >>> 0);
+    function one(scheme, dark) {
+      const acc = G.hexFromArgb(scheme.primary);
+      return {
+        '--acc': acc,
+        '--acc-ink': G.hexFromArgb(scheme.onPrimary),
+        '--acc-press': G.hexFromArgb(th.palettes.primary.tone(dark ? 90 : 30)),
+        '--acc-soft': monetRgba(acc, dark ? 0.14 : 0.10),
+        '--acc-soft-2': monetRgba(acc, dark ? 0.12 : 0.10),
+        '--acc-ring': monetRgba(acc, 0.18),
+        '--acc-shadow': monetRgba(acc, dark ? 0.22 : 0.18),
+        '--sel': monetRgba(acc, dark ? 0.35 : 0.22),
+        // 底栏选中胶囊：M3 导航栏用 secondaryContainer 作指示器底色，比单纯换掉蓝色更有层次
+        '--glass-pill-bg': dark ? monetRgba(G.hexFromArgb(scheme.secondaryContainer), 0.62) : G.hexFromArgb(scheme.secondaryContainer)
+      };
+    }
+    return { light: one(th.schemes.light, false), dark: one(th.schemes.dark, true) };
+  } catch (e) { return null; }
+}
+function applyMonetVars() {
+  const root = document.documentElement;
+  const vars = (effectiveColorMode() !== 'default' && monetVars) ? monetVars[resolvedTheme()] : null;
+  for (let i = 0; i < MONET_VARS.length; i++) {
+    const k = MONET_VARS[i];
+    if (vars && vars[k]) root.style.setProperty(k, vars[k]);
+    else root.style.removeProperty(k);
+  }
+}
+function saveMonetVars(vars) {
+  monetVars = vars;
+  try {
+    if (vars) localStorage.setItem(CACHE_KEY, JSON.stringify(vars));
+    else localStorage.removeItem(CACHE_KEY);
+  } catch (e) { }
+  applyMonetVars();
+}
+function updateColorUi() {
+  const mode = effectiveColorMode();
+  $$('#colorSeg .seg-btn').forEach(b => {
+    const on = b.dataset.colorMode === mode;
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('tabindex', on ? '0' : '-1');
+  });
+  const wb = document.querySelector('#colorSeg .seg-btn[data-color-mode="wallpaper"]');
+  if (wb) wb.classList.toggle('hidden', !supportsWallpaper());
+  const hint = document.getElementById('colorHint');
+  if (hint) {
+    if (mode === 'wallpaper') hint.textContent = '已启用莫奈取色：跟随壁纸（Android 12+），换壁纸后自动更新';
+    else if (mode === 'image') hint.textContent = '已启用莫奈取色：使用所选图片的颜色';
+    else hint.textContent = '主题色：默认蓝色；莫奈取色会从壁纸（Android 12+）或图片生成整套强调色';
+  }
+}
+function setColorMode(mode) {
+  if (mode !== 'wallpaper' && mode !== 'image') mode = 'default';
+  try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { }
+  if (mode === 'default') saveMonetVars(null);
+  else applyMonetVars();
+  updateColorUi();
+}
+function applyWallpaperMonet(showError) {
+  if (!supportsWallpaper()) { if (showError) toast('当前系统不支持壁纸取色，请改用「图片取色」'); return false; }
+  let seedStr = '';
+  try { seedStr = window.GeZiTheme.wallpaperSeed() || ''; } catch (e) { seedStr = ''; }
+  const seed = parseInt(seedStr, 10) >>> 0;
+  const vars = seed ? buildMonetVars(seed) : null;
+  if (!vars) { if (showError) toast('读不到壁纸颜色，请改用「图片取色」'); return false; }
+  saveMonetVars(vars);
+  return true;
+}
+function applyMonetPixels(pixels) {
+  if (!window.GeZiMonet || !pixels || !pixels.length) { toast('图片取色失败'); return; }
+  let seed = 0;
+  try {
+    const G = window.GeZiMonet;
+    const q = G.QuantizerCelebi.quantize(pixels, 128);
+    const top = G.Score.score(q, { desired: 1 });
+    seed = top && top.length ? (top[0] >>> 0) : 0;
+  } catch (e) { seed = 0; }
+  const vars = seed ? buildMonetVars(seed) : null;
+  if (!vars) { toast('图片取色失败'); return; }
+  try { localStorage.setItem(SEED_KEY, String(seed)); } catch (e) { }
+  try { localStorage.setItem(COLOR_KEY, 'image'); } catch (e) { }
+  saveMonetVars(vars);
+  updateColorUi();
+  toast('已从图片取色');
+}
+window.__onMonetPixels = function (pixels) { monetPickPending = false; applyMonetPixels(pixels); };
+window.__onMonetPickCancel = function () { monetPickPending = false; updateColorUi(); };
+window.__refreshMonet = function () {
+  const m = effectiveColorMode();
+  if (m === 'wallpaper') { if (applyWallpaperMonet(false)) applyMonetVars(); }
+  else if (m === 'image' && !monetVars) {
+    const seed = parseInt(localStorage.getItem(SEED_KEY) || '0', 10) >>> 0;
+    const vars = seed ? buildMonetVars(seed) : null;
+    if (vars) saveMonetVars(vars);
+  }
+  updateColorUi();
+};
+function pickMonetImage() {
+  if (monetPickPending) return;
+  if (supportsNativePick()) {
+    monetPickPending = true;
+    try { window.GeZiTheme.pickImage(); } catch (e) { monetPickPending = false; toast('打开图片选择器失败'); }
+    return;
+  }
+  const fi = document.getElementById('monetFile');
+  if (fi) { fi.value = ''; fi.click(); }
+  else toast('当前环境不支持选择图片');
+}
+function onColorModeClick(mode) {
+  if (mode === 'default') { setColorMode('default'); return; }
+  if (mode === 'wallpaper') {
+    if (!applyWallpaperMonet(true)) { updateColorUi(); return; }
+    setColorMode('wallpaper');
+    toast('已启用壁纸莫奈取色');
+    return;
+  }
+  if (mode === 'image') pickMonetImage();
+}
+function initMonet() {
+  const m = effectiveColorMode();
+  if (m !== colorMode()) setColorMode('default');
+  if (m === 'image') {
+    const seed = parseInt(localStorage.getItem(SEED_KEY) || '0', 10) >>> 0;
+    const vars = seed ? buildMonetVars(seed) : null;
+    if (vars) saveMonetVars(vars); else setColorMode('default');
+  } else if (m === 'wallpaper' && supportsWallpaper()) {
+    // 先用缓存里的调色板顶首屏，再异步刷新一次壁纸种子（壁纸可能已更换）
+    setTimeout(function () { if (effectiveColorMode() === 'wallpaper') { if (applyWallpaperMonet(false)) applyMonetVars(); updateColorUi(); } }, 0);
+  }
+  $$('#colorSeg .seg-btn').forEach(b => {
+    b.onclick = () => onColorModeClick(b.dataset.colorMode);
+    b.onkeydown = ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onColorModeClick(b.dataset.colorMode); }
+    };
+  });
+  const fi = document.getElementById('monetFile');
+  if (fi) {
+    fi.onchange = function () {
+      const f = fi.files && fi.files[0];
+      fi.value = '';
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = function () {
+        try {
+          const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+          const sc = Math.min(1, 96 / Math.max(iw, ih));
+          const w = Math.max(1, Math.round(iw * sc)), h = Math.max(1, Math.round(ih * sc));
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          const ctx = cv.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const d = ctx.getImageData(0, 0, w, h).data;
+          const px = new Array(w * h);
+          for (let i = 0, j = 0; i < d.length; i += 4, j++) px[j] = ((255 << 24) | (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]) >>> 0;
+          applyMonetPixels(px);
+        } catch (e) { toast('图片取色失败'); }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); toast('图片读取失败'); };
+      img.src = url;
+    };
+  }
+  updateColorUi();
+  applyMonetVars();
+}
+
 /* ---------- 外观主题：跟随系统（默认）/ 浅色 / 深色 ---------- */
 const THEME_KEY = 'gezi_theme';
 const THEME_PREFS = ['system', 'light', 'dark'];
@@ -74,9 +278,10 @@ function applyTheme() {
   const root = document.documentElement;
   root.dataset.themePref = pref;
   root.dataset.theme = theme;
+  applyMonetVars();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme === 'light' ? '#FFFFFF' : '#000000');
-  $$('#themeCard .seg-btn').forEach(b => {
+  $$('#themeSeg .seg-btn').forEach(b => {
     const on = b.dataset.themePref === pref;
     b.setAttribute('aria-checked', on ? 'true' : 'false');
     b.setAttribute('tabindex', on ? '0' : '-1');
@@ -115,13 +320,14 @@ window.__refreshTheme = function () {
     if (mq.addEventListener) mq.addEventListener('change', onChange);
     else if (mq.addListener) mq.addListener(onChange);
   } catch (e) { }
-  $$('#themeCard .seg-btn').forEach(b => {
+  $$('#themeSeg .seg-btn').forEach(b => {
     b.onclick = () => setThemePref(b.dataset.themePref);
     b.onkeydown = ev => {
       if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setThemePref(b.dataset.themePref); }
     };
   });
 })();
+initMonet();
 
 /* ---------- 导航（玻璃胶囊底栏） ---------- */
 function moveInd(a) {

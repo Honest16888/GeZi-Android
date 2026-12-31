@@ -531,6 +531,8 @@ public static class ApiServer
                 return (200, LoadAsset("ui/app.js"), "application/javascript");
             if (req.Method == "GET" && p == "/style.css")
                 return (200, LoadAsset("ui/style.css"), "text/css");
+            if (req.Method == "GET" && p == "/monet.js")
+                return (200, LoadAsset("ui/monet.js"), "application/javascript");
 
             if (p == "/api/state" && req.Method == "GET") return (200, Ok(State()), "application/json");
             if (p == "/api/parse" && req.Method == "POST") return (200, Parse(req.Body), "application/json");

@@ -32,3 +32,6 @@ Bundled assets:
     https://github.com/phosphor-icons/core  -  MIT License, Copyright (c) Phosphor Icons
   - App icon (Resources/drawable/ic_launcher_foreground.png, derived from app-logo.png)
     from GeZi-downloader (https://github.com/huaotem-bot/GeZi-downloader)  -  AGPL-3.0
+  - material-color-utilities (bundled as Assets/ui/monet.js from @material/material-color-utilities 0.2.7)
+    https://github.com/material-foundation/material-color-utilities  -  Copyright 2021 Google LLC
+    Licensed under the Apache License 2.0 (see Assets/ui/monet.LICENSE.txt)
