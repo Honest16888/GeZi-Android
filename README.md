@@ -1,12 +1,29 @@
-# 鸽子下载 · Android 版（GeZi Mobile）
+<p align="center">
+  <img src="https://raw.githubusercontent.com/huaotem-bot/GeZi-downloader/main/src/GeZi/Resources/app-logo.png" alt="GeZi Mobile" width="110">
+</p>
 
-> **六网盘下载器手机版** —— 夸克网盘 / UC网盘 / 阿里云盘 / 迅雷云盘 / 百度网盘 / 115网盘，
-> 分享链接解析、免转存直链、多线程下载、断点续传、边下边播、账号管理、深色模式。
+<h1 align="center">鸽子下载 · Android 版（GeZi Mobile）</h1>
+
+<p align="center">
+  <img alt="最新版本" src="https://img.shields.io/github/v/release/Honest16888/GeZi-Android?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=blue&logo=github">
+  <img alt="versionCode" src="https://img.shields.io/badge/versionCode-80-7c3aed">
+  <img alt="平台" src="https://img.shields.io/badge/Android-8.0%2B-%233DDC84?logo=android&logoColor=white">
+  <img alt="协议" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-AGPL--3.0-orange">
+  <img alt="上游" src="https://img.shields.io/badge/%E5%86%85%E6%A0%B8%E5%A4%96%E9%83%A8-GeZi--downloader%20v2.5.0-645%E6%8F%90%E4%BA%A4-lightgrey">
+</p>
+
+> **六网盘下载器手机版** —— 夸克网盘 / UC网盘 / 阿里云盘 / 迅雷云盘 / 百度网盘 / 115网盘
+>
+> 分享链接解析 · 免转存直链 · 多线程下载 · 断点续传 · 边下边播 · 账号管理 · 深色模式 · 莫奈取色
+
+<p align="center">
+  <b>当前版本 <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">v1.4.32</a></b>（versionCode 80）
+  · <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">📥 下载安装</a>
+  · <a href="https://github.com/Honest16888/GeZi-Android/releases">📦 历史版本</a>
+</p>
 
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
-
-当前版本：**v1.4.32**（versionCode 80）
 
 ---
 
