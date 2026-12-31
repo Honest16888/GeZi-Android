@@ -167,6 +167,7 @@ public static class ApiServer
                 var head = $"HTTP/1.1 {status} {(status == 200 ? "OK" : "ERR")}\r\n" +
                            $"Content-Type: {ctype}; charset=utf-8\r\n" +
                            $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n" +
+                           "Cache-Control: no-store, no-cache, must-revalidate\r\n" +
                            "Connection: close\r\n\r\n";
                 var buf = Encoding.UTF8.GetBytes(head + body);
                 await stream.WriteAsync(buf);

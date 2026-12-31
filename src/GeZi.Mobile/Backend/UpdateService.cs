@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.16";
+    public const string Version = "1.4.17";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -53,7 +53,7 @@ public static class UpdateService
     {
         try
         {
-            var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repo + "/releases/latest");
+            var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repo + "/releases/latest?_t=" + DateTime.UtcNow.Ticks);
             req.Headers.TryAddWithoutValidation("User-Agent", "GeZiMobile-Updater");
             using var resp = _checkHttp.SendAsync(req).GetAwaiter().GetResult();
             var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();

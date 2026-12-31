@@ -53,7 +53,7 @@ public class MainActivity : Activity
         root.AddView(_web);
         SetContentView(root);
 
-        _web.LoadUrl("http://127.0.0.1:" + ApiServer.Port + "/");
+        _web.LoadUrl("http://127.0.0.1:" + ApiServer.Port + "/?v=" + UpdateService.Version);
         try { PanWv.Init(this); } catch (Exception ex) { LogStore.E("隐藏 WebView 初始化失败: " + ex.Message); }
         try { QuarkWv.Init(this); } catch (Exception ex) { LogStore.E("夸克 WebView 初始化失败: " + ex.Message); }
         ApiServer.StartValidators();

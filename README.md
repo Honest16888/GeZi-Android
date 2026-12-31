@@ -6,7 +6,7 @@
 本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
 内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
-当前版本：**v1.4.16**（versionCode 64）
+当前版本：**v1.4.17**（versionCode 65）
 
 ---
 
@@ -50,7 +50,7 @@
 ## 📲 安装
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
-   当前直链：[GeZiMobile-v1.4.15.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.15/GeZiMobile-v1.4.15.apk)（约 37 MB，历史版本见 Releases）
+   当前直链：[GeZiMobile-v1.4.17.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.17/GeZiMobile-v1.4.17.apk)（约 39 MB，历史版本见 Releases）
 2. 安装后首次启动按引导授予**所有文件访问**权限（用于写入公共下载目录）
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
@@ -152,6 +152,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.17 | 2026-12 | 根治旧界面+新后端：no-store + 版本化 UI 地址 + GitHub 请求防缓存 |
 | v1.4.16 | 2026-12 | 深浅双主题（默认跟随系统，设置页「外观」可手动切换）；登录态复核显示真实原因，夸克改走隐藏 WebView 浏览器通道复核 |
 | v1.4.15 | 2026-12 | 夸克解析根本修复：TLS 指纹风控 → 隐藏 WebView 浏览器通道三步兜底 |
 | v1.4.14 | 2026-12 | 更新源换血：揪出70KB错误页真凶 ghproxy.cfd，换入三源 PK 实测通过 |
