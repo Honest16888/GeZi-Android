@@ -8,11 +8,11 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.26";
+    public const string Version = "1.4.27";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-    static readonly HttpClient _dlHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(200) };
+    static readonly HttpClient _dlHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(600) };
 
     static readonly string[] Mirrors =
     {
@@ -284,43 +284,49 @@ public static class UpdateService
                 };
             }
             var w = winnerW.Value;
+            // 根因修复：采样流在窗口截止时被取消 → SslStream 已中止，续用必抛 ObjectDisposed
+            // （此前所有「竞速胜出后立刻失败」都是它）——选中后用全新连接重新拉真下载
             try
             {
-                using (w.resp)
-                using (w.stream)
+                foreach (var o in owns) try { o.Cancel(); o.Dispose(); } catch { }
+                foreach (var t in tasks)
+                    if (t.IsCompletedSuccessfully) { try { t.Result.resp.Dispose(); t.Result.stream.Dispose(); } catch { } }
+                LogStore.I("[更新] 采样流已释放，用新连接正式下载: " + Short(w.url));
+                using var own2 = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                own2.CancelAfter(TimeSpan.FromSeconds(590));
+                using var req2 = new HttpRequestMessage(HttpMethod.Get, w.url);
+                req2.Headers.TryAddWithoutValidation("User-Agent", "GeZiMobile-Updater");
+                using var resp2 = _dlHttp.SendAsync(req2, HttpCompletionOption.ResponseHeadersRead, own2.Token).GetAwaiter().GetResult();
+                if (!resp2.IsSuccessStatusCode)
+                    return new CheckResult { ok = false, error = "重拉失败 HTTP " + (int)resp2.StatusCode + " ← " + Short(w.url) };
+                using var stream2 = resp2.Content.ReadAsStreamAsync(own2.Token).GetAwaiter().GetResult();
+                lock (_progLock)
                 {
-                    long buffered = 0;
-                    foreach (var c in w.chunks) buffered += c.Length;
-                    lock (_progLock)
-                    {
-                        _prog.active = true;
-                        _prog.downloaded = buffered;
-                        _prog.total = w.resp.Content.Headers.ContentLength ?? 0;
-                        _prog.mirror = Short(w.url);
-                    }
-                    using var fs = File.Create(path);
-                    foreach (var c in w.chunks) fs.Write(c, 0, c.Length);
-                    long total = buffered, lastLog = 0;
-                    var buf = new byte[81920];
-                    int n;
-                    while ((n = w.stream.ReadAsync(buf, 0, buf.Length, w.own.Token).GetAwaiter().GetResult()) > 0)
-                    {
-                        fs.Write(buf, 0, n);
-                        total += n;
-                        lock (_progLock) { _prog.downloaded = total; }
-                        if (total - lastLog >= 5 * 1024 * 1024)
-                        {
-                            lastLog = total;
-                            LogStore.I("[更新] 已下载 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
-                        }
-                    }
-                    fs.Flush();
-                    foreach (var o in owns) try { o.Dispose(); } catch { }
-                    if (fs.Length < 1_000_000)
-                        return new CheckResult { ok = false, error = "文件过小(" + fs.Length + "B，疑似错误页) ← " + Short(w.url) };
-                    LogStore.I("[更新] 下载完成 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
-                    return new CheckResult { ok = true, apkPath = path, usedMirror = w.url };
+                    _prog.active = true;
+                    _prog.downloaded = 0;
+                    _prog.total = resp2.Content.Headers.ContentLength ?? 0;
+                    _prog.mirror = Short(w.url);
                 }
+                using var fs = File.Create(path);
+                var buf = new byte[81920];
+                long total = 0, lastLog = 0;
+                int n;
+                while ((n = stream2.ReadAsync(buf, 0, buf.Length, own2.Token).GetAwaiter().GetResult()) > 0)
+                {
+                    fs.Write(buf, 0, n);
+                    total += n;
+                    lock (_progLock) { _prog.downloaded = total; }
+                    if (total - lastLog >= 5 * 1024 * 1024)
+                    {
+                        lastLog = total;
+                        LogStore.I("[更新] 已下载 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
+                    }
+                }
+                fs.Flush();
+                if (fs.Length < 1_000_000)
+                    return new CheckResult { ok = false, error = "文件过小(" + fs.Length + "B，疑似错误页) ← " + Short(w.url) };
+                LogStore.I("[更新] 下载完成 " + (total / 1024 / 1024) + "MB ← " + Short(w.url));
+                return new CheckResult { ok = true, apkPath = path, usedMirror = w.url };
             }
             catch (OperationCanceledException)
             {
