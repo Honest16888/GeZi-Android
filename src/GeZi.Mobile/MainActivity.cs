@@ -1,7 +1,9 @@
+using System.Text;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Content.Res;
+using Android.Graphics;
 using Android.OS;
 using Android.Webkit;
 using Android.Widget;
@@ -17,6 +19,7 @@ public class MainActivity : Activity
 {
     WebView _web;
     static readonly int ReqPerms = 1001;
+    const int ReqPickImage = 1002;
 
     protected override void OnCreate(Bundle savedInstanceState)
     {
@@ -72,6 +75,36 @@ public class MainActivity : Activity
         [Android.Webkit.JavascriptInterface]
         [Java.Interop.Export("systemDark")]
         public string SystemDark() => _a.IsSystemDark() ? "1" : "0";
+
+        // ---- 莫奈取色：壁纸种子（Android 12+）/ 系统版本 / 原生图片选择 ----
+        // JS 桥方法运行在 WebView 的 JavaBridge 线程，不是 UI 线程；壁纸取色走 IPC，也不该放 UI 线程。
+        [Android.Webkit.JavascriptInterface]
+        [Java.Interop.Export("apiLevel")]
+        public string ApiLevel() => ((int)Build.VERSION.SdkInt).ToString();
+
+        [Android.Webkit.JavascriptInterface]
+        [Java.Interop.Export("wallpaperSeed")]
+        public string WallpaperSeed()
+        {
+            try
+            {
+                if (!OperatingSystem.IsAndroidVersionAtLeast(31)) return "";
+                var wm = WallpaperManager.GetInstance(_a);
+                var colors = wm?.GetWallpaperColors((int)WallpaperManagerFlags.System);
+                if (colors == null) return "";
+                int argb = colors.PrimaryColor.ToArgb();
+                if ((argb & 0x00FFFFFF) == 0) return "";
+                return unchecked((uint)argb).ToString();
+            }
+            catch (Exception ex) { LogStore.E("读取壁纸颜色失败: " + ex.Message); return ""; }
+        }
+
+        [Android.Webkit.JavascriptInterface]
+        [Java.Interop.Export("pickImage")]
+        public void PickImage()
+        {
+            try { _a.RunOnUiThread(_a.StartPickImage); } catch { }
+        }
     }
 
     sealed class UiClient : WebViewClient
@@ -99,6 +132,90 @@ public class MainActivity : Activity
             catch { }
             return true;
         }
+    }
+
+    internal void StartPickImage()
+    {
+        try
+        {
+            var intent = new Intent(Intent.ActionGetContent);
+            intent.SetType("image/*");
+            intent.AddCategory(Intent.CategoryOpenable);
+            StartActivityForResult(Intent.CreateChooser(intent, "选择图片"), ReqPickImage);
+        }
+        catch (Exception ex)
+        {
+            LogStore.E("打开图片选择器失败: " + ex.Message);
+            PushJs("window.__onMonetPickCancel && window.__onMonetPickCancel()");
+        }
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != ReqPickImage) return;
+        if (resultCode != Result.Ok || data == null || data.Data == null)
+        {
+            PushJs("window.__onMonetPickCancel && window.__onMonetPickCancel()");
+            return;
+        }
+        var uri = data.Data;
+        _ = Task.Run(() => DecodeMonetImage(uri));
+    }
+
+    /// <summary>图片取色：按需降采样解码 → 缩到 ≤96px → 把 ARGB 像素数组交给页面里的莫奈算法量化取种子色。</summary>
+    void DecodeMonetImage(Android.Net.Uri uri)
+    {
+        Bitmap bmp = null, small = null;
+        try
+        {
+            var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+            using (var s0 = ContentResolver.OpenInputStream(uri))
+            {
+                if (s0 == null) throw new Exception("无法读取图片");
+                BitmapFactory.DecodeStream(s0, null, bounds);
+            }
+            int sample = 1;
+            const int maxSide = 96;
+            while (bounds.OutWidth / (sample * 2) >= maxSide || bounds.OutHeight / (sample * 2) >= maxSide) sample *= 2;
+            var opts = new BitmapFactory.Options { InSampleSize = sample };
+            using (var s1 = ContentResolver.OpenInputStream(uri))
+            {
+                if (s1 == null) throw new Exception("无法读取图片");
+                bmp = BitmapFactory.DecodeStream(s1, null, opts) ?? throw new Exception("图片解码失败");
+            }
+            int w = bmp.Width, h = bmp.Height;
+            float sc = Math.Min(1f, (float)maxSide / Math.Max(w, h));
+            int tw = Math.Max(1, (int)Math.Round(w * sc)), th = Math.Max(1, (int)Math.Round(h * sc));
+            small = (tw == w && th == h) ? bmp : Bitmap.CreateScaledBitmap(bmp, tw, th, true);
+            int sw = small.Width, sh = small.Height;
+            var px = new int[sw * sh];
+            small.GetPixels(px, 0, sw, 0, 0, sw, sh);
+            var sb = new StringBuilder(px.Length * 11 + 64);
+            sb.Append("window.__onMonetPixels && window.__onMonetPixels([");
+            for (int i = 0; i < px.Length; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append(unchecked((uint)px[i]));
+            }
+            sb.Append("])");
+            PushJs(sb.ToString());
+        }
+        catch (Exception ex)
+        {
+            LogStore.E("图片取色解码失败: " + ex.Message);
+            PushJs("window.__onMonetPickCancel && window.__onMonetPickCancel()");
+        }
+        finally
+        {
+            try { if (small != null && !ReferenceEquals(small, bmp)) small.Dispose(); } catch { }
+            try { bmp?.Dispose(); } catch { }
+        }
+    }
+
+    void PushJs(string js)
+    {
+        try { RunOnUiThread(() => { try { _web?.EvaluateJavascript(js, null); } catch { } }); } catch { }
     }
 
     void RequestNeededPermissions()
@@ -193,6 +310,8 @@ public class MainActivity : Activity
         // 账号页在登录页返回后需要刷新状态
         try { _web?.EvaluateJavascript("window.__refreshState && window.__refreshState()", null); } catch { }
         PushSystemThemeToPage();
+        // 壁纸可能被换过：通知页面刷新莫奈取色（仅「壁纸取色」模式会真正重读）
+        try { _web?.EvaluateJavascript("window.__refreshMonet && window.__refreshMonet()", null); } catch { }
     }
 
     void PushSystemThemeToPage()

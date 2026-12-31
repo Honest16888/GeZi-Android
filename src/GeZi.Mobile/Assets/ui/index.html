@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark light">
 <script>
 /* 尽早确定主题，避免首屏闪一下错误配色（与 app.js 的 THEME_KEY 一致） */
-(function(){try{var k='gezi_theme',p=localStorage.getItem(k);if(p!=='light'&&p!=='dark')p='system';var t=p;if(p==='system'){var l=null;try{if(window.GeZiTheme&&window.GeZiTheme.systemDark){var v=window.GeZiTheme.systemDark();l=!(v==='1'||v===true||v===1);}}catch(e2){}if(l===null){l=!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches);}t=l?'light':'dark';}var d=document.documentElement;d.dataset.themePref=p;d.dataset.theme=t;}catch(e){}})();
+(function(){try{var k='gezi_theme',p=localStorage.getItem(k);if(p!=='light'&&p!=='dark')p='system';var t=p;if(p==='system'){var l=null;try{if(window.GeZiTheme&&window.GeZiTheme.systemDark){var v=window.GeZiTheme.systemDark();l=!(v==='1'||v===true||v===1);}}catch(e2){}if(l===null){l=!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches);}t=l?'light':'dark';}var d=document.documentElement;d.dataset.themePref=p;d.dataset.theme=t;try{var cm=localStorage.getItem('gezi_color'),cc=localStorage.getItem('gezi_monet_cache');if(cm&&cm!=='default'&&cc&&!(cm==='wallpaper'&&!(window.GeZiTheme&&window.GeZiTheme.apiLevel&&parseInt(window.GeZiTheme.apiLevel(),10)>=31))){var cv=JSON.parse(cc),vv=cv&&cv[t];if(vv){for(var key in vv){if(Object.prototype.hasOwnProperty.call(vv,key))d.style.setProperty(key,vv[key]);}}}}catch(e3){}}catch(e){}})();
 </script>
 <title>鸽子下载</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20256%20256'%3E%3Crect%20width%3D'256'%20height%3D'256'%20rx%3D'56'%20fill%3D'%231F1F1F'%2F%3E%3Cg%20transform%3D'translate(32%2032)%20scale(0.75)'%3E%3Cpath%20fill%3D'%236FB8FF'%20d%3D'M176%2C68a12%2C12%2C0%2C1%2C1-12-12A12%2C12%2C0%2C0%2C1%2C176%2C68Zm64%2C12a8%2C8%2C0%2C0%2C1-3.56%2C6.66L216%2C100.28V120A104.11%2C104.11%2C0%2C0%2C1%2C112%2C224H24a16%2C16%2C0%2C0%2C1-12.49-26l.1-.12L96%2C96.63V76.89C96%2C43.47%2C122.79%2C16.16%2C155.71%2C16H156a60%2C60%2C0%2C0%2C1%2C57.21%2C41.86l23.23%2C15.48A8%2C8%2C0%2C0%2C1%2C240%2C80Zm-22.42%2C0L201.9%2C69.54a8%2C8%2C0%2C0%2C1-3.31-4.64A44%2C44%2C0%2C0%2C0%2C156%2C32h-.22C131.64%2C32.12%2C112%2C52.25%2C112%2C76.89V99.52a8%2C8%2C0%2C0%2C1-1.85%2C5.13L24%2C208h26.9l70.94-85.12a8%2C8%2C0%2C1%2C1%2C12.29%2C10.24L71.75%2C208H112a88.1%2C88.1%2C0%2C0%2C0%2C88-88V96a8%2C8%2C0%2C0%2C1%2C3.56-6.66Z'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
@@ -165,13 +165,20 @@
   <section class="card" id="themeCard" data-static>
     <h3 class="card-title title-3"><svg class="ic" aria-hidden="true"><use href="#i-circle-half"/></svg>外观</h3>
     <div class="field-stack">
-      <div class="theme-seg" role="radiogroup" aria-label="主题">
+      <div class="theme-seg" id="themeSeg" role="radiogroup" aria-label="主题">
         <button type="button" class="seg-btn" data-theme-pref="system" role="radio" aria-checked="false" tabindex="0">跟随系统</button>
         <button type="button" class="seg-btn" data-theme-pref="light" role="radio" aria-checked="false" tabindex="-1">浅色</button>
         <button type="button" class="seg-btn" data-theme-pref="dark" role="radio" aria-checked="false" tabindex="-1">深色</button>
       </div>
       <p class="caption-5 sub" id="themeHint">正在跟随系统外观，切换系统深色模式时自动变化</p>
+      <div class="theme-seg" id="colorSeg" role="radiogroup" aria-label="主题色">
+        <button type="button" class="seg-btn" data-color-mode="default" role="radio" aria-checked="true" tabindex="0">默认蓝</button>
+        <button type="button" class="seg-btn hidden" data-color-mode="wallpaper" role="radio" aria-checked="false" tabindex="-1">壁纸取色</button>
+        <button type="button" class="seg-btn" data-color-mode="image" role="radio" aria-checked="false" tabindex="-1">图片取色</button>
+      </div>
+      <p class="caption-5 sub" id="colorHint">主题色：默认蓝色；莫奈取色会从壁纸（Android 12+）或图片生成整套强调色</p>
     </div>
+    <input type="file" id="monetFile" accept="image/*" class="hidden" />
   </section>
 
   <section class="card">
@@ -457,6 +464,7 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="/monet.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
