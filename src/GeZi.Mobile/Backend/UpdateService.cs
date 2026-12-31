@@ -8,7 +8,7 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.20";
+    public const string Version = "1.4.21";
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -166,20 +166,31 @@ public static class UpdateService
                     var url = u;
                     tasks.Add(Task.Run(async () =>
                     {
+                        // 窗口计时必须覆盖等响应头阶段——否则「连上但没响应」挂到180秒，选源时静默消失
+                        using var win = CancellationTokenSource.CreateLinkedTokenSource(own.Token);
+                        win.CancelAfter(TimeSpan.FromMilliseconds(round == 0 ? 2500 : 5000));
                         var req = new HttpRequestMessage(HttpMethod.Get, url);
                         req.Headers.TryAddWithoutValidation("User-Agent", "GeZiMobile-Updater");
-                        var resp = await _dlHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, own.Token).ConfigureAwait(false);
-                        if (!resp.IsSuccessStatusCode)
+                        HttpResponseMessage resp;
+                        System.IO.Stream stream;
+                        try
                         {
-                            resp.Dispose();
-                            throw new Exception("HTTP " + (int)resp.StatusCode);
+                            resp = await _dlHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, win.Token).ConfigureAwait(false);
+                            if (!resp.IsSuccessStatusCode)
+                            {
+                                resp.Dispose();
+                                throw new Exception("HTTP " + (int)resp.StatusCode);
+                            }
+                            stream = await resp.Content.ReadAsStreamAsync(win.Token).ConfigureAwait(false);
                         }
-                        var stream = await resp.Content.ReadAsStreamAsync(own.Token).ConfigureAwait(false);
+                        catch (OperationCanceledException) when (!own.IsCancellationRequested)
+                        {
+                            throw new Exception("窗口内未收到响应头(连接停滞)");
+                        }
                         var chunks = new List<byte[]>();
                         long total = 0;
                         var buf = new byte[81920];
-                        using var win = CancellationTokenSource.CreateLinkedTokenSource(own.Token);
-                        win.CancelAfter(TimeSpan.FromMilliseconds(round == 0 ? 2500 : 5000));
+
                         try
                         {
                             while (true)
