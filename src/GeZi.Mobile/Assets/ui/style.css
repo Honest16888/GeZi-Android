@@ -557,6 +557,54 @@ li.file .sz{flex:none;color:var(--sub);font-size:12px;line-height:16px;font-vari
 }
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* ---------- flex gap fallback for old WebViews (Chrome < 84) ----------
+   index.html 首屏脚本探测到不支持 flex gap 时给 <html> 挂 no-flexgap；
+   这里用相邻兄弟 margin 还原各处 gap 的间距（纯文本节点用对应图标/伪元素补 margin）。 */
+html.no-flexgap .appbar > * + *{margin-top:var(--s-75)}
+html.no-flexgap .brand > * + *{margin-left:var(--s-75)}
+html.no-flexgap .acctbar > * + *{margin-left:var(--s-75)}
+html.no-flexgap .pill > .dot{margin-right:var(--s-50)}
+html.no-flexgap .page-head > * + *{margin-left:var(--s-100)}
+html.no-flexgap .card-title > .ic{margin-right:var(--s-75)}
+html.no-flexgap .btn > .ic{margin-right:var(--s-50)}
+html.no-flexgap .row > * + *{margin-left:var(--s-75)}
+html.no-flexgap .info::before{margin-right:var(--s-75)}
+html.no-flexgap .dirbar > * + *{margin-left:var(--s-100)}
+html.no-flexgap .dirbar-txt > * + *{margin-top:var(--s-25)}
+html.no-flexgap .list-top > * + *{margin-top:var(--s-75)}
+html.no-flexgap .crumb > * + *{margin-left:var(--s-50)}
+html.no-flexgap .crumb-up > .ic{margin-right:var(--s-25)}
+html.no-flexgap .list-actions > *{margin-right:var(--s-75);margin-bottom:var(--s-75)}
+html.no-flexgap .filelist > * + *{margin-top:var(--s-75)}
+html.no-flexgap li.file > * + *{margin-left:var(--s-100)}
+html.no-flexgap .empty > * + *{margin-top:var(--s-50)}
+html.no-flexgap .tasklist > * + *{margin-top:var(--s-100)}
+html.no-flexgap .task > * + *{margin-top:var(--s-75)}
+html.no-flexgap .task-head > * + *{margin-left:var(--s-75)}
+html.no-flexgap .badge::before{margin-right:var(--s-50)}
+html.no-flexgap .task-meta > * + *{margin-left:var(--s-75)}
+html.no-flexgap .task .dest > * + *{margin-left:var(--s-50)}
+html.no-flexgap .task .err > * + *{margin-left:var(--s-50)}
+html.no-flexgap .task-actions > *{margin-right:var(--s-75);margin-bottom:var(--s-75)}
+html.no-flexgap .stack > * + *{margin-top:var(--s-100)}
+html.no-flexgap .acct > * + *{margin-top:var(--s-100)}
+html.no-flexgap .acct-top > * + *{margin-left:var(--s-100)}
+html.no-flexgap .acct .mid > * + *{margin-top:var(--s-25)}
+html.no-flexgap .status::before{margin-right:var(--s-50)}
+html.no-flexgap .acct-actions > *{margin-right:var(--s-75);margin-bottom:var(--s-75)}
+html.no-flexgap .field-stack > * + *{margin-top:var(--s-100)}
+html.no-flexgap .field > * + *{margin-top:var(--s-50)}
+html.no-flexgap .switch-row > * + *{margin-left:var(--s-100)}
+html.no-flexgap .switch-copy > * + *{margin-top:var(--s-25)}
+html.no-flexgap .acc-btn > .ic{margin-right:var(--s-25)}
+html.no-flexgap .steps > * + *{margin-top:var(--s-75)}
+html.no-flexgap .chlog > * + *{margin-top:var(--s-100)}
+html.no-flexgap .link-row > .ic{margin-left:var(--s-75)}
+html.no-flexgap .theme-seg > * + *{margin-left:var(--s-50)}
+html.no-flexgap .dock-tab > * + *{margin-top:var(--s-25)}
+/* v1.4.33 关于卡片头图区 */
+html.no-flexgap .about-hero > * + *{margin-top:var(--s-75)}
+html.no-flexgap .about-badges > *{margin:0 3px 6px}
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{

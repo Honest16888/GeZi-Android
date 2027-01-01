@@ -12,6 +12,10 @@
 <title>鸽子下载</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20256%20256'%3E%3Crect%20width%3D'256'%20height%3D'256'%20rx%3D'56'%20fill%3D'%231F1F1F'%2F%3E%3Cg%20transform%3D'translate(32%2032)%20scale(0.75)'%3E%3Cpath%20fill%3D'%236FB8FF'%20d%3D'M176%2C68a12%2C12%2C0%2C1%2C1-12-12A12%2C12%2C0%2C0%2C1%2C176%2C68Zm64%2C12a8%2C8%2C0%2C0%2C1-3.56%2C6.66L216%2C100.28V120A104.11%2C104.11%2C0%2C0%2C1%2C112%2C224H24a16%2C16%2C0%2C0%2C1-12.49-26l.1-.12L96%2C96.63V76.89C96%2C43.47%2C122.79%2C16.16%2C155.71%2C16H156a60%2C60%2C0%2C0%2C1%2C57.21%2C41.86l23.23%2C15.48A8%2C8%2C0%2C0%2C1%2C240%2C80Zm-22.42%2C0L201.9%2C69.54a8%2C8%2C0%2C0%2C1-3.31-4.64A44%2C44%2C0%2C0%2C0%2C156%2C32h-.22C131.64%2C32.12%2C112%2C52.25%2C112%2C76.89V99.52a8%2C8%2C0%2C0%2C1-1.85%2C5.13L24%2C208h26.9l70.94-85.12a8%2C8%2C0%2C1%2C1%2C12.29%2C10.24L71.75%2C208H112a88.1%2C88.1%2C0%2C0%2C0%2C88-88V96a8%2C8%2C0%2C0%2C1%2C3.56-6.66Z'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="/style.css">
+<script>
+/* 旧版 WebView(Chrome<84) 不支持 flex gap：首屏前探测并挂 html.no-flexgap，由 style.css 兜底规则用兄弟 margin 还原间距 */
+(function(){try{var d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;gap:2px;position:absolute;visibility:hidden';d.innerHTML='<div style="height:2px"></div><div style="height:2px"></div>';document.documentElement.appendChild(d);var ok=d.children[1].getBoundingClientRect().top-d.children[0].getBoundingClientRect().bottom>=2;d.parentNode.removeChild(d);if(!ok)document.documentElement.className+=' no-flexgap';}catch(e){}})();
+</script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false"><defs>
