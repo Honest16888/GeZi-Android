@@ -441,50 +441,62 @@ li.file .sz{flex:none;color:var(--sub);font-size:12px;line-height:16px;font-vari
 
 /* ---------- modal / bottom sheet ---------- */
 .modal{
-  position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;
+  /* 用四方向定位代替 inset 简写：Android 10 自带 WebView(Chrome 74) 不支持 inset，
+     否则弹层不铺满视口，底部弹窗会落到屏幕/导航栏外且无法滚动。 */
+  position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;
   background:var(--scrim);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   animation:fadeIn .24s var(--ease);
 }
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .sheet{
-  width:100%;max-width:560px;max-height:88vh;overflow:auto;-webkit-overflow-scrolling:touch;
-  display:flex;flex-direction:column;gap:var(--s-100);
+  width:100%;max-width:560px;max-height:88vh;overflow:hidden;
+  display:flex;flex-direction:column;
   background:var(--surface);border:1px solid var(--line);box-shadow:var(--sheet-shadow);
   border-radius:var(--r-3xl) var(--r-3xl) 0 0;
   padding:var(--s-200) var(--s-200) calc(var(--s-300) + var(--safe-b));
   animation:sheetUp .36s var(--ease);
 }
+/* 旧 WebView(Chrome<84) 不支持 flex gap，改用相邻兄弟 margin 保持间距 */
+.sheet > * + *{margin-top:var(--s-100)}
+#updModal .sheet{overflow-y:auto}
 @keyframes sheetUp{from{opacity:.5;transform:translateY(var(--s-400))}to{opacity:1;transform:none}}
 .sheet-handle{width:36px;height:4px;border-radius:var(--r-full);background:var(--surface-3);margin:var(--s-25) auto var(--s-50)}
 .sheet h2{color:var(--fg)}
-.sheet-body{display:flex;flex-direction:column;gap:var(--s-200)}
-.sec{display:flex;flex-direction:column;gap:var(--s-50)}
-.sec h4{display:flex;align-items:center;gap:var(--s-50);color:var(--fg)}
-.sec h4 .ic{width:16px;height:16px;color:var(--sub)}
+/* 内容区独立滚动：标题与「同意」按钮固定在弹窗内，小屏/矮屏也始终可点 */
+.sheet-body{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet-body > * + *{margin-top:var(--s-200)}
+.sec{display:flex;flex-direction:column}
+.sec > * + *{margin-top:var(--s-50)}
+.sec h4{display:flex;align-items:center;color:var(--fg)}
+.sec h4 .ic{width:16px;height:16px;color:var(--sub);margin-right:var(--s-50)}
 .sec p{font-size:14px;line-height:20px;font-weight:400;color:var(--sub);text-wrap:pretty}
 .sec p b{color:var(--fg);font-weight:500}
 .sheet-msg{color:var(--sub)}
 
 /* ---------- privacy full page ---------- */
-#privacyView{position:fixed;inset:0;z-index:70;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;animation:pageIn .28s var(--ease)}
+#privacyView{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;animation:pageIn .28s var(--ease)}
 #privacyView .pvhead{
-  position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--s-100);
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;
   padding:calc(var(--safe-t) + var(--s-100)) var(--s-200) var(--s-100);
   background:var(--pvhead-bg);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);
 }
+#privacyView .pvhead > * + *{margin-left:var(--s-100)}
 #privacyView .pvhead h2{flex:1}
 #privacyView .pvbody{max-width:640px;margin:0 auto;padding:var(--s-200) var(--s-200) var(--s-600)}
 #privacyView h3{font-size:16px;line-height:24px;font-weight:500;color:var(--fg);margin:var(--s-300) 0 var(--s-75)}
 #privacyView p,#privacyView li{font-size:14px;line-height:20px;font-weight:400;color:var(--sub);margin-bottom:var(--s-75);text-wrap:pretty}
 #privacyView b,#privacyView strong{color:var(--fg);font-weight:500}
-#privacyView ul{padding-left:var(--s-300);display:flex;flex-direction:column;gap:var(--s-50)}
+#privacyView ul{padding-left:var(--s-300);display:flex;flex-direction:column}
+#privacyView ul li + li{margin-top:var(--s-50)}
 #privacyView code{font-family:var(--font-mono);font-size:12px;line-height:16px;background:var(--surface-2);padding:var(--s-25) var(--s-50);border-radius:var(--r-md);color:var(--fg)}
 #privacyView .updated{font-size:12px;line-height:16px;color:var(--mute);margin-bottom:var(--s-100)}
 
 /* ---------- player overlay ---------- */
-#playerOv{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.96);display:flex;align-items:center;justify-content:center;padding:var(--s-100);animation:fadeIn .22s var(--ease)}
-.plbox{width:100%;max-width:960px;display:flex;flex-direction:column;gap:var(--s-75)}
-.pltop{display:flex;align-items:center;gap:var(--s-75);color:#fff}
+#playerOv{position:fixed;top:0;right:0;bottom:0;left:0;z-index:95;background:rgba(0,0,0,.96);display:flex;align-items:center;justify-content:center;padding:var(--s-100);animation:fadeIn .22s var(--ease)}
+.plbox{width:100%;max-width:960px;display:flex;flex-direction:column}
+.plbox > * + *{margin-top:var(--s-75)}
+.pltop{display:flex;align-items:center;color:#fff}
+.pltop > * + *{margin-left:var(--s-75)}
 .pltop span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #player{width:100%;max-height:72vh;background:#000;border-radius:var(--r-xl);outline:none}
 .plnote{color:#9B9B9B;text-align:center}
@@ -505,8 +517,8 @@ li.file .sz{flex:none;color:var(--sub);font-size:12px;line-height:16px;font-vari
   overflow:hidden;isolation:isolate;
 }
 /* specular sheen + refraction rim, scoped to the glass surface only */
-.dock::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--glass-sheen)}
-.dock::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--glass-rim)}
+.dock::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;pointer-events:none;background:var(--glass-sheen)}
+.dock::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--glass-rim)}
 .dock-pill{
   position:absolute;z-index:1;top:var(--s-50);bottom:var(--s-50);left:0;width:0;
   border-radius:var(--r-full);background:var(--glass-pill-bg);
