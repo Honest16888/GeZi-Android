@@ -868,7 +868,7 @@ async function doUpdateDownload() {
     ]);
     if (!r.ok) throw new Error(r.error || '下载失败');
     msg.className = 'info ok';
-    msg.textContent = (r.usedMirror ? '下载完成（经反代）' : '下载完成（GitHub 直连）') + '，正在唤起安装…';
+    msg.textContent = (r.usedMirror && r.usedMirror.indexOf('https://github.com/') !== 0 ? '下载完成（经反代）' : '下载完成（GitHub 直连）') + '，正在唤起安装…';
     const ir = await post('/api/update/install', { path: r.apkPath });
     if (!ir.ok) { msg.className = 'info err'; msg.textContent = ir.error || '安装失败'; toast(ir.error || '安装失败'); }
     else { msg.textContent = '已唤起系统安装界面，请按提示完成更新'; toast('请按系统提示完成安装'); }

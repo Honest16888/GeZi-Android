@@ -1,10 +1,16 @@
+using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace GeZi.Mobile.Backend;
 
 /// <summary>
 /// 应用内更新：检查 GitHub Release、经内置反代候选链下载 APK、拉起系统安装。
-/// 反代链：自定义镜像前缀（设置可选）→ ghfast.top → gh-proxy.com → mirror.ghproxy.com → GitHub 直连。
+/// 检查更新：GitHub API 优先；失败（未登录 60 次/时/IP 限流 403，或代理出口/代理规则导致的连接失败）自动回退到
+///   github.com 非 API 通道（releases.atom / releases/latest 302 / expanded_assets，与浏览器打开 Release 页同一条路径，不限流），
+///   依次尝试系统默认网络栈（Android 原生处理器，走系统代理）与 Sockets 直连（VPN/TUN 或直连），最后才是自定义镜像 / 内置反代。
+/// 下载：反代链：自定义镜像前缀（设置可选）→ ghfast.top → gh-proxy.com → mirror.ghproxy.com → GitHub 直连；多源并行竞速选最快源。
 /// </summary>
 public static class UpdateService
 {
@@ -12,7 +18,14 @@ public static class UpdateService
     public const int VersionCode = 83;
     const string Repo = "Honest16888/GeZi-Android";
 
+    // 检查通道 1：平台默认处理器（Android 上为原生 AndroidMessageHandler，尊重系统 HTTP 代理）
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+    // 检查通道 2：SocketsHttpHandler（绕过系统 HTTP 代理，走 VPN/TUN 或直连；代理异常时的另一条路）
+    static readonly HttpClient _checkSock = new HttpClient(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        ConnectTimeout = TimeSpan.FromSeconds(8),
+    }) { Timeout = TimeSpan.FromSeconds(20) };
     static readonly HttpClient _dlHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(600) };
 
     static readonly string[] Mirrors =
@@ -54,53 +67,247 @@ public static class UpdateService
         return false;
     }
 
+    /// <summary>检查最新版本：GitHub API 优先；403 限流 / 连接失败时自动回退到非 API 的 github.com 通道与镜像。</summary>
     public static CheckResult Check()
     {
+        var errs = new List<string>();
+        var tick = "?_t=" + DateTime.UtcNow.Ticks;
+
+        // 1) GitHub API：字段最全，但未登录上限 60 次/时/IP —— 设备挂代理时共享出口 IP 常 403，或代理规则异常连接失败
+        foreach (var (tname, http) in CheckTransports())
+        {
+            var f = Fetch(http, "https://api.github.com/repos/" + Repo + "/releases/latest" + tick,
+                          "application/vnd.github+json", 8000);
+            if (f.Error != null) { errs.Add("API/" + tname + " " + ErrText(f.Error)); }
+            else if (f.Status == 200)
+            {
+                try
+                {
+                    var r = ParseApiRelease(f.Body);
+                    if (r != null) { LogStore.I("[更新] 检查成功 ← GitHub API(" + tname + "): " + r.latest); return r; }
+                    errs.Add("API/" + tname + " 响应无 APK 资产");
+                }
+                catch (Exception ex) { errs.Add("API/" + tname + " 解析失败 " + ex.GetBaseException().Message); }
+            }
+            else if (f.Status == 403 || f.Status == 429) { errs.Add("API/" + tname + " HTTP " + f.Status + (IsRateLimited(f) ? "(限流)" : "")); }
+            else { errs.Add("API/" + tname + " HTTP " + f.Status); }
+        }
+        LogStore.I("[更新] GitHub API 通道未成功（" + string.Join("；", errs) + "），改用备用检查通道（github.com 网页 / 镜像）");
+
+        // 2) 非 API 通道：与浏览器打开 Release 页同一条路径（github.com），不受 API 限流
+        var gateways = new List<(string name, HttpClient http, string prefix)>
+        {
+            ("github.com/默认", _checkHttp, ""),   // Android 原生处理器：走系统 HTTP 代理（Clash 等系统代理模式）
+            ("github.com/直连", _checkSock, ""),   // SocketsHttpHandler：绕过系统代理，走 VPN/TUN 或直连
+        };
+        var custom = "";
+        try { custom = (SettingsStore.Load().UpdateMirror ?? "").Trim().TrimEnd('/'); } catch { }
+        if (custom.Length > 0) gateways.Add(("自定义镜像", _checkHttp, custom + "/"));
+        foreach (var m in Mirrors) gateways.Add(("镜像" + Short(m), _checkHttp, m));
+
+        var sw = Stopwatch.StartNew();
+        foreach (var g in gateways)
+        {
+            if (sw.ElapsedMilliseconds > 20000) break;
+            var r = TryWebGateway(g.name, g.http, g.prefix, errs);
+            if (r != null)
+            {
+                LogStore.I("[更新] 检查成功 ← " + g.name + ": " + r.latest);
+                return r;
+            }
+        }
+        return new CheckResult { ok = false, error = "所有检查通道均失败（" + string.Join("；", errs) + "）" };
+    }
+
+    static IEnumerable<(string name, HttpClient http)> CheckTransports()
+    {
+        yield return ("系统代理", _checkHttp);
+        yield return ("直连", _checkSock);
+    }
+
+    /// <summary>非 API 通道：releases.atom（tag+说明）→ releases/latest 302（tag）→ expanded_assets（APK 资产）。</summary>
+    static CheckResult TryWebGateway(string gname, HttpClient http, string prefix, List<string> errs)
+    {
+        var tick = "?_t=" + DateTime.UtcNow.Ticks;
+        string tag = "", name = "", notes = "";
+
+        // a) Atom feed：非 API，含最新 tag 和更新说明
+        var fa = Fetch(http, prefix + "https://github.com/" + Repo + "/releases.atom" + tick, null, 6000);
+        if (fa.Error == null && fa.Status == 200) ParseAtom(fa.Body, out tag, out name, out notes);
+
+        // b) releases/latest：302 → /releases/tag/<tag>，只读响应头（不下载页面）
+        FetchResult fl = null;
+        if (tag.Length == 0)
+        {
+            fl = Fetch(http, prefix + "https://github.com/" + Repo + "/releases/latest" + tick, null, 6000, headersOnly: true);
+            if (fl.Error == null && fl.Status >= 200 && fl.Status < 400)
+                tag = TagFromUrl(fl.Location.Length > 0 ? fl.Location : fl.FinalUrl);
+        }
+        if (tag.Length == 0)
+        {
+            var why = fa.Error != null ? "atom " + ErrText(fa.Error) : "atom HTTP " + fa.Status;
+            if (fl != null) why += "；latest " + (fl.Error != null ? ErrText(fl.Error) : "HTTP " + fl.Status);
+            errs.Add(gname + "(" + why + ")");
+            return null;
+        }
+
+        // c) APK 资产：网页 Release 页同款 expanded_assets 列表；取不到按固定命名 GeZiMobile-<tag>.apk 兜底
+        var apk = "";
+        var fe = Fetch(http, prefix + "https://github.com/" + Repo + "/releases/expanded_assets/" + Uri.EscapeDataString(tag) + tick, null, 6000);
+        if (fe.Error == null && fe.Status == 200) apk = ParseExpandedAsset(fe.Body);
+        if (apk.Length == 0)
+            apk = "https://github.com/" + Repo + "/releases/download/" + Uri.EscapeDataString(tag) + "/GeZiMobile-" + Uri.EscapeDataString(tag) + ".apk";
+
+        return new CheckResult
+        {
+            ok = true,
+            hasUpdate = IsNewer(tag.TrimStart('v'), Version),
+            current = Version,
+            latest = tag,
+            name = name,
+            notes = notes,
+            apkUrl = apk,
+        };
+    }
+
+    sealed class FetchResult
+    {
+        public int Status;
+        public string Body = "";
+        public string FinalUrl = "";
+        public string Location = "";
+        public string RateRemaining = "";
+        public Exception Error;
+    }
+
+    static FetchResult Fetch(HttpClient http, string url, string accept, int timeoutMs, bool headersOnly = false)
+    {
+        var r = new FetchResult();
+        using var cts = new CancellationTokenSource(timeoutMs);
         try
         {
-            var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repo + "/releases/latest?_t=" + DateTime.UtcNow.Ticks);
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.TryAddWithoutValidation("User-Agent", "GeZiMobile-Updater");
-            using var resp = _checkHttp.SendAsync(req).GetAwaiter().GetResult();
-            var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            if (!resp.IsSuccessStatusCode)
-                return new CheckResult { ok = false, error = "GitHub API 返回 " + (int)resp.StatusCode + "（网络不通或频率限制）" };
-            using var d = JsonDocument.Parse(body);
-            var root = d.RootElement;
-            var tag = root.GetProperty("tag_name").GetString() ?? "";
-            var name = root.TryGetProperty("name", out var ne) ? ne.GetString() ?? "" : "";
-            var notes = root.TryGetProperty("body", out var be) ? be.GetString() ?? "" : "";
-            if (notes.Length > 600) notes = notes.Substring(0, 600);
-            var apk = "";
-            if (root.TryGetProperty("assets", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            if (!string.IsNullOrEmpty(accept)) req.Headers.TryAddWithoutValidation("Accept", accept);
+            using var resp = http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).GetAwaiter().GetResult();
+            r.Status = (int)resp.StatusCode;
+            r.FinalUrl = resp.RequestMessage?.RequestUri?.ToString() ?? url;
+            try
             {
-                foreach (var a in arr.EnumerateArray())
+                if (resp.Headers.TryGetValues("Location", out var loc)) r.Location = string.Join("", loc);
+                if (resp.Headers.TryGetValues("x-ratelimit-remaining", out var rem)) r.RateRemaining = string.Join("", rem);
+            }
+            catch { }
+            if (!headersOnly && r.Status != 304 && r.Status != 204)
+            {
+                try { r.Body = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult(); } catch { }
+            }
+        }
+        catch (OperationCanceledException) { r.Error = new TimeoutException("超时(" + Math.Max(1, timeoutMs / 1000) + "s)"); }
+        catch (Exception ex) { r.Error = ex.GetBaseException(); }
+        return r;
+    }
+
+    static bool IsRateLimited(FetchResult f)
+    {
+        if (f.RateRemaining == "0") return true;
+        return !string.IsNullOrEmpty(f.Body) && f.Body.IndexOf("rate limit", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    static string ErrText(Exception ex)
+    {
+        var m = ex.GetBaseException().Message ?? "";
+        if (m.Length == 0) m = ex.GetType().Name;
+        if (m.Length > 120) m = m.Substring(0, 120);
+        return m;
+    }
+
+    static CheckResult ParseApiRelease(string body)
+    {
+        using var d = JsonDocument.Parse(body);
+        var root = d.RootElement;
+        var tag = root.TryGetProperty("tag_name", out var te) ? te.GetString() ?? "" : "";
+        if (tag.Length == 0) return null;
+        var name = root.TryGetProperty("name", out var ne) ? ne.GetString() ?? "" : "";
+        var notes = root.TryGetProperty("body", out var be) ? be.GetString() ?? "" : "";
+        if (notes.Length > 600) notes = notes.Substring(0, 600);
+        var apk = "";
+        if (root.TryGetProperty("assets", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var a in arr.EnumerateArray())
+            {
+                var an = a.TryGetProperty("name", out var an2) ? an2.GetString() ?? "" : "";
+                if (an.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
                 {
-                    var an = a.TryGetProperty("name", out var an2) ? an2.GetString() ?? "" : "";
-                    if (an.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
-                    {
-                        apk = a.TryGetProperty("browser_download_url", out var u1) ? u1.GetString() ?? "" : "";
-                        break;
-                    }
+                    apk = a.TryGetProperty("browser_download_url", out var u1) ? u1.GetString() ?? "" : "";
+                    break;
                 }
             }
-            if (apk.Length == 0)
-                return new CheckResult { ok = false, error = "Release 里没有找到 APK 资产" };
-            var latest = tag.TrimStart('v');
-            return new CheckResult
-            {
-                ok = true,
-                hasUpdate = IsNewer(latest, Version),
-                current = Version,
-                latest = tag,
-                name = name,
-                notes = notes,
-                apkUrl = apk,
-            };
         }
-        catch (Exception ex)
+        if (apk.Length == 0) return null;
+        return new CheckResult
         {
-            return new CheckResult { ok = false, error = "检查更新失败：" + ex.GetBaseException().Message };
-        }
+            ok = true,
+            hasUpdate = IsNewer(tag.TrimStart('v'), Version),
+            current = Version,
+            latest = tag,
+            name = name,
+            notes = notes,
+            apkUrl = apk,
+        };
+    }
+
+    static readonly Regex TagInUrlRe = new Regex(@"/releases/tag/([^/?#\s""<>]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    static readonly Regex LinkHrefRe = new Regex(@"<link[^>]*href=""([^""]+)""", RegexOptions.Compiled);
+    static readonly Regex TitleRe = new Regex(@"<title[^>]*>(.*?)</title>", RegexOptions.Compiled | RegexOptions.Singleline);
+    static readonly Regex EntryIdRe = new Regex(@"<id>[^<]*/([^/<>]+)</id>", RegexOptions.Compiled);
+    static readonly Regex ContentRe = new Regex(@"<content[^>]*>(.*?)</content>", RegexOptions.Compiled | RegexOptions.Singleline);
+    static readonly Regex ExpandedAssetRe = new Regex(@"/" + Regex.Escape(Repo) + @"/releases/download/([^/""?#<>]+)/([^/""?#<>]+\.apk)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    static readonly Regex HtmlTagRe = new Regex(@"<[^>]+>", RegexOptions.Compiled);
+    static readonly Regex WsRe = new Regex(@"\s+", RegexOptions.Compiled);
+
+    static string TagFromUrl(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return "";
+        var m = TagInUrlRe.Match(url);
+        return m.Success ? WebUtility.UrlDecode(m.Groups[1].Value) : "";
+    }
+
+    /// <summary>解析 releases.atom 第一条 entry：tag（来自 link href 或 id）、标题、更新说明（HTML→纯文本）。</summary>
+    static void ParseAtom(string xml, out string tag, out string name, out string notes)
+    {
+        tag = ""; name = ""; notes = "";
+        if (string.IsNullOrEmpty(xml)) return;
+        int a = xml.IndexOf("<entry>", StringComparison.Ordinal);
+        if (a < 0) return;
+        int b = xml.IndexOf("</entry>", a, StringComparison.Ordinal);
+        var e = b > a ? xml.Substring(a, b - a) : xml.Substring(a);
+        var tm = TitleRe.Match(e);
+        if (tm.Success) name = WebUtility.HtmlDecode(tm.Groups[1].Value).Trim();
+        var lm = LinkHrefRe.Match(e);
+        if (lm.Success) tag = TagFromUrl(lm.Groups[1].Value);
+        if (tag.Length == 0) { var im = EntryIdRe.Match(e); if (im.Success) tag = im.Groups[1].Value.Trim(); }
+        if (tag.Length == 0) return;
+        var cm = ContentRe.Match(e);
+        if (cm.Success) notes = HtmlToText(WebUtility.HtmlDecode(cm.Groups[1].Value));
+        if (notes.Length > 600) notes = notes.Substring(0, 600);
+    }
+
+    static string HtmlToText(string html)
+    {
+        if (string.IsNullOrEmpty(html)) return "";
+        var t = HtmlTagRe.Replace(html, " ");
+        t = WebUtility.HtmlDecode(t);
+        t = WsRe.Replace(t, " ").Trim();
+        return t;
+    }
+
+    static string ParseExpandedAsset(string html)
+    {
+        if (string.IsNullOrEmpty(html)) return "";
+        var m = ExpandedAssetRe.Match(html);
+        if (!m.Success) return "";
+        return "https://github.com/" + Repo + "/releases/download/" + m.Groups[1].Value + "/" + m.Groups[2].Value;
     }
 
     static int _busy;
