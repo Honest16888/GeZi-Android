@@ -8,8 +8,8 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.34";
-    public const int VersionCode = 82;
+    public const string Version = "1.4.35";
+    public const int VersionCode = 83;
     const string Repo = "Honest16888/GeZi-Android";
 
     static readonly HttpClient _checkHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
