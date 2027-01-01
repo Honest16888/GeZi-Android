@@ -94,7 +94,28 @@ public class LoginActivity : Activity
     {
         readonly LoginActivity _a;
         public MyClient(LoginActivity a) => _a = a;
-        public override bool ShouldOverrideUrlLoading(WebView view, IWebResourceRequest request) => false;
+        public override bool ShouldOverrideUrlLoading(WebView view, IWebResourceRequest request)
+        {
+            var u = request?.Url?.ToString() ?? "";
+            if (u.StartsWith("http://") || u.StartsWith("https://")) return false;
+            // App 深链（迅雷 intent://xunleiapp://thunder:// 等）交系统处理，不再让 WebView 报 ERR_UNKNOWN_URL_SCHEME
+            if (u.StartsWith("intent:") || u.StartsWith("xunleiapp:") || u.StartsWith("thunder:")
+                || u.StartsWith("quark:") || u.StartsWith("ucbrowser:") || u.StartsWith("alipays:"))
+            {
+                try
+                {
+                    // (IntentUriType)0 = Java URI_INTENT_SCHEME（绑定枚举无 Intended 成员，用数值等价）
+                    var intent = Android.Content.Intent.ParseUri(u, (Android.Content.IntentUriType)0);
+                    intent.AddFlags(Android.Content.ActivityFlags.NewTask);
+                    _a.StartActivity(intent);
+                    LogStore.I("[登录] 尝试打开外部应用: " + u.Substring(0, Math.Min(60, u.Length)));
+                }
+                catch (Android.Content.ActivityNotFoundException) { LogStore.I("[登录] 未安装对应 App，已忽略深链（登录可在页内继续）"); }
+                catch (Exception ex) { LogStore.I("[登录] 深链跳转失败: " + ex.Message); }
+                return true;
+            }
+            return true;
+        }
         public override void OnPageFinished(WebView view, string url)
         {
             base.OnPageFinished(view, url);
@@ -531,7 +552,8 @@ public class LoginActivity : Activity
                 {
                     // 夸克/UC：WebView 已实际进入网盘页 = 服务端认可会话；接口层被风控时按通过处理（#10）
                     var pageOk = (_kind == PanKind.Quark || _kind == PanKind.Uc)
-                        && pageUrl.Contains("/list") || (_kind == PanKind.Quark || _kind == PanKind.Uc) && pageUrl.Contains("/drive");
+                            && (pageUrl.Contains("/list") || pageUrl.Contains("/drive"))
+                        || (_kind == PanKind.Xunlei) && pageUrl.Contains("pan.xunlei.com") && !pageUrl.Contains("login");
                     if (pageOk)
                     {
                         LogStore.I("校验结果[" + ShareService.DisplayName(_kind) + "]: 接口校验未通过，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
