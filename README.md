@@ -6,24 +6,25 @@
 
 <p align="center">
   <img alt="最新版本" src="https://img.shields.io/github/v/release/Honest16888/GeZi-Android?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=blue&logo=github">
-  <img alt="versionCode" src="https://img.shields.io/badge/versionCode-80-7c3aed">
-  <img alt="平台" src="https://img.shields.io/badge/Android-8.0%2B-%233DDC84?logo=android&logoColor=white">
+  <img alt="versionCode" src="https://img.shields.io/badge/versionCode-86-7c3aed">
+  <img alt="Android" src="https://img.shields.io/badge/Android-8.0%2B-%233DDC84?logo=android&logoColor=white">
+  <img alt="iOS" src="https://img.shields.io/badge/iOS-15.0%2B_Beta-007AFF?logo=apple&logoColor=white">
   <img alt="协议" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-AGPL--3.0-orange">
   <img alt="上游" src="https://img.shields.io/badge/%E5%86%85%E6%A0%B8%E5%A4%96%E9%83%A8-GeZi--downloader_v2.5.0_645%E6%8F%90%E4%BA%A4-lightgrey?style=flat&logo=github&logoColor=white">
 </p>
 
-> **六网盘下载器手机版** —— 夸克网盘 / UC网盘 / 阿里云盘 / 迅雷云盘 / 百度网盘 / 115网盘
+> **六网盘下载器移动版** —— 夸克网盘 / UC网盘 / 阿里云盘 / 迅雷云盘 / 百度网盘 / 115网盘
 >
 > 分享链接解析 · 免转存直链 · 多线程下载 · 断点续传 · 边下边播 · 账号管理 · 深色模式 · 莫奈取色
 
 <p align="center">
-  <b>当前版本 <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">v1.4.38</a></b>（versionCode 86）
-  · <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">📥 下载安装</a>
-  · <a href="https://github.com/Honest16888/GeZi-Android/releases">📦 历史版本</a>
+  <b>Android 正式版 <a href="https://github.com/Honest16888/GeZi-Android/releases/latest">v1.4.38</a></b>（versionCode 86）
+  · <b>iOS 测试版 <a href="https://github.com/Honest16888/GeZi-Android/releases/tag/v1.4.38-ios-beta2">v1.4.38-ios-beta2</a></b>
+  · <a href="https://github.com/Honest16888/GeZi-Android/releases">📦 全部版本</a>
 </p>
 
-本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的 Android 移植版，
-内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
+本项目是桌面端 **[GeZi-downloader](https://github.com/huaotem-bot/GeZi-downloader)** 的移动端移植版（支持 **Android**、**iOS 测试版** 与 **Docker/NAS 无头版**），
+内核（解析 / 协议 / 下载引擎）直接链接复用原项目源码，UI 与各端宿主为独立实现；已同步至上游 **v2.5.0**（645 个提交）。
 
 ---
 
@@ -54,18 +55,20 @@
 - **运行日志**：设置页查看 + **一键复制**；百度取链全流程落日志（目录组 / 页参数 / 环节 errno / 耗时），排障不求人
 - **应用内更新**：设置页「检查更新」→ 下载（内置 ghfast.top / gh-proxy.com / mirror.ghproxy.com 反代自动切换 + GitHub 直连，可自定义镜像前缀，专治 GitHub 打不开）→ 拉起系统安装；**启动4秒静默检查，发现新版弹窗提醒**（同版本只提醒一次，「立即更新」一键直达下载）；下载有**实时进度条**（百分比 + 已下/总量 + 镜像名），卡住有180秒/290秒双重超时兜底，不会无限转圈
   - ⚠️ **检查更新时请先关闭科学上网/代理**：代理出口 IP 常被 GitHub 限流，会看到「检查失败：GitHub API 返回403（网络不通或频率限制）」——关闭代理后即可正常显示；下载阶段的反代链不受影响
-- **登录方式**：Android 应用内 WebView 登录（百度为页面内校验并抓运行时凭证），无头/Docker 版账号页「导Cookie」粘贴导入
+- **登录方式**：Android / iOS 应用内 WebView 登录（夸克/UC/115 自动桌面 UA，百度为页面内校验并抓运行时凭证），无头/Docker 版账号页「导Cookie」粘贴导入
 - **登录态复核**：启动3秒后后台验证各网盘会话——过期 Cookie 如实显示「未登录」，网络异常不误判、重新登录即复活
 - **下载目录可见**：首页常驻保存路径指示，任务列表显示每个文件的落盘路径，一键复制
 
 ### 界面
 - **深浅双主题**：默认跟随系统深浅色自动切换；设置页「外观」可手动选 跟随系统 / 浅色 / 深色（记住选择）；深色 = 原黑色主题，浅色 = 白底黑字主题；系统状态栏 / 导航栏颜色同步
-- **莫奈取色（Material You）**：设置页「外观」→ 主题色可选 默认蓝 / 壁纸取色 / 图片取色；壁纸取色在 Android 12+ 从壁纸主色生成整套强调色（换壁纸后随应用恢复自动更新），其他版本可从相册/文件选图取色；基于 Google material-color-utilities（Apache-2.0，见 Assets/ui/monet.LICENSE.txt）
+- **莫奈取色（Material You）**：设置页「外观」→ 主题色可选 默认蓝 / 壁纸取色 / 图片取色；壁纸取色在 Android 12+ 从壁纸主色生成整套强调色（换壁纸后随应用恢复自动更新），其他版本及 iOS 可从相册/文件选图取色；基于 Google material-color-utilities（Apache-2.0，见 Assets/ui/monet.LICENSE.txt）
 - **深色 UI**：四页签（下载 / 任务 / 账号 / 设置），液态玻璃悬浮底栏（背景模糊 + 高饱和 + 镜面高光 + 滑动指示胶囊）、Geist / Geist Mono 本地字体、Phosphor 线性图标、统一字号 / 间距 / 圆角体系与页面过渡
 - **首启引导**：所有文件访问权限申请 + 使用前须知（隐私说明 / 风险提示 / 开源声明）
 - **设置页**：下载线程与并发配置、运行日志、使用教程、历史版本更新日志
 
 ## 📲 安装
+
+### Android（Android 8.0+）
 
 1. 打开 [Releases 页面](https://github.com/Honest16888/GeZi-Android/releases) 下载最新 APK，
    当前直链：[GeZiMobile-v1.4.38.apk](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.38/GeZiMobile-v1.4.38.apk)（约 39 MB，历史版本见 Releases）
@@ -73,6 +76,14 @@
 3. 阅读并同意「使用前须知」（隐私说明 / 风险提示 / 开源声明）
 
 > 默认保存目录：`/storage/emulated/0/Download/GeZi`，可在设置页修改。
+
+### iOS（测试版 · iOS 15.0+）
+
+1. 下载未签名 IPA：[GeZiMobile-v1.4.38-ios-beta2-unsigned.ipa](https://github.com/Honest16888/GeZi-Android/releases/download/v1.4.38-ios-beta2/GeZiMobile-v1.4.38-ios-beta2-unsigned.ipa)（约 3.7 MB，详见 [v1.4.38-ios-beta2](https://github.com/Honest16888/GeZi-Android/releases/tag/v1.4.38-ios-beta2)）
+2. 通过 **巨魔（TrollStore，永久免签）** 直接安装，或使用 **AltStore / SideStore / Sideloadly / 爱思助手** 等工具以个人 Apple ID / 证书自签安装
+3. 打开后进入「账号」页直接点 **「登录」** 即可使用应用内网页登录（支持全六网盘，自动提取 Cookie/Token 并同步至夸克/百度隐藏通道）
+
+> 默认保存目录：系统 **「文件」App → 我的 iPhone → 鸽子下载**（沙盒 `Documents/GeZi`）。下载大文件时建议保持前台亮屏（已内置防息屏，切后台约 30 秒系统挂起前会保留 `.geziresume` 断点，回前台可续传）。
 
 ## 🕹️ 快速上手
 
@@ -86,16 +97,16 @@
 ## 🏗️ 架构
 
 ```
-WebView UI (Assets/ui: HTML/CSS/JS)
+WebView / WKWebView UI (Assets/ui: HTML/CSS/JS)
   四页签 · 播放器浮层 · 首启引导
         |  HTTP 127.0.0.1:49527
-Backend (C# / .NET 8 for Android)
+Backend (C# / .NET 8 Android · .NET 10 iOS · Headless)
   ApiServer        本地 HTTP API（解析 / 任务 / 流）
   DownloadService  任务调度 + tasks.json 持久化
   AccountStore / SettingsStore / TaskStore
         |  链接复用（只读）
 GeZi.Core / GeZi.Providers / DownloadEngine
-  五网盘协议 · 分块调度 · .geziresume 续传
+  六网盘协议 · 分块调度 · .geziresume 续传
 ```
 
 - **固定端口 49527**：WebView origin 稳定，localStorage 与同源流服务不因重启失效（被占用时回退随机端口）
@@ -110,55 +121,64 @@ GeZi.Core / GeZi.Providers / DownloadEngine
 
 ### 环境要求
 
-- .NET SDK 8.0（含 `android` workload：`dotnet workload install android`）
-- JDK 17
-- Android SDK（Platform 34）
+- **Android**：.NET SDK 8.0（含 `android` workload：`dotnet workload install android`）、JDK 17、Android SDK（Platform 34）
+- **iOS**：macOS + Xcode 26.0 + .NET SDK 10.0（含 `ios` workload：`dotnet workload install ios`），或直接运行 GitHub Actions 工作流 `.github/workflows/build-ios.yml` 产出未签名 `.ipa`
 
 ### 目录结构（重要）
 
-本仓库通过相对路径链接桌面端源码，克隆时需与原项目**并排放置**：
+本仓库通过相对路径链接桌面端源码，克隆时需与原项目**并排放置**（请检出与当前垫片同步的 `v2.5.0` 标签）：
 
 ```
 workspace/
-├── GeZi-downloader/   # 原桌面端仓库（只读依赖，勿改动）
-└── GeZiMobile/        # 本仓库（Android 移植）
+├── GeZi-downloader/   # 原桌面端仓库（v2.5.0，只读依赖，勿改动）
+└── GeZi-Android/      # 本仓库（Android / iOS / Headless）
 ```
 
 ```bash
-git clone https://github.com/YOUR_NAME/GeZi-Android.git
-git clone https://github.com/huaotem-bot/GeZi-downloader.git   # 必需依赖
+git clone https://github.com/Honest16888/GeZi-Android.git
+git clone --branch v2.5.0 https://github.com/huaotem-bot/GeZi-downloader.git   # 必需依赖
 ```
 
 ### 编译
 
 ```bash
-cd GeZiMobile/src/GeZi.Mobile
+# Android Release APK
+cd GeZi-Android/src/GeZi.Mobile
 dotnet publish -f net8.0-android -c Release
-```
+# 产物：bin/Release/net8.0-android/com.gezi.downloader-Signed.apk
 
-产物：`bin/Release/net8.0-android/com.gezi.downloader-Signed.apk`
+# iOS 未签名 App（macOS）
+cd ../GeZi.iOS
+dotnet publish -f net10.0-ios26.0 -c Release -r ios-arm64 -p:EnableCodeSigning=false -p:BuildIpa=false
+```
 
 > ⚠️ 仓库路径不要含中文（如 `D:\项目文件\...`）：aapt2 会报 `APT2000: 系统找不到指定的文件 (2): ...\assets`。把仓库与 `GeZi-downloader` 放到纯 ASCII 路径（如 `C:\gezi-build\`）再编译即可。
 
 ## 📁 项目结构
 
 ```
-GeZiMobile/
+GeZi-Android/
 ├── LICENSE                      # AGPL-3.0
 ├── README.md
 ├── NOTICE                       # 第三方 / 上游项目署名
+├── .github/workflows/           # build-ios.yml（macOS 未签名 IPA 构建）
 ├── keystore/                    # 发布签名（测试密钥，可自行更换）
 ├── docker/                      # Dockerfile + docker-compose（NAS 无头部署）
 ├── shims/                       # 兼容垫片（DPAPI / WinHttp / JS 序列化等）
 ├── tools/                       # ws_eval.py · testserver.py · e2e_baidu.sh(百度E2E)
 └── src/
     ├── GeZi.Core/               # 链接原项目：模型 / 工具 / 摘要
-    ├── GeZi.Providers/          # 链接原项目：夸克/UC/阿里/迅雷协议（百度为本仓库新增）
+    ├── GeZi.Providers/          # 链接原项目：夸克/UC/阿里/迅雷/115协议（百度为本仓库新增）
     ├── GeZi.DownloadEngine/     # 链接原项目：下载调度 / 分块 / 校验 / .geziresume
     ├── GeZi.Headless/           # 无头宿主（Docker/NAS 版，复用 Backend + 网页 UI）
-    └── GeZi.Mobile/             # Android 宿主（本仓库独有）
+    ├── GeZi.iOS/                # iOS 宿主（测试版，复用 Backend + UI）
+    │   ├── MainViewController.cs #  主 WKWebView / 剪贴板 / 分享 / 防息屏
+    │   ├── LoginViewController.cs#  全六网盘内置 WKWebView 登录与 Cookie/Token 提取
+    │   ├── QuarkWv.cs / PanWv.cs #  iOS 隐藏浏览器通道（夸克大文件 UA / 百度运行时抓参）
+    │   └── Info.plist            #  「文件」App 共享与本机回环网络配置
+    └── GeZi.Mobile/             # Android 宿主
         ├── Backend/             #   ApiServer / DownloadService / BaiduProvider / AccountStore
-        ├── Assets/ui/           #   WebView 前端（HTML/CSS/JS）
+        ├── Assets/ui/           #   WebView 前端（HTML/CSS/JS，Android/iOS/Headless 共用）
         ├── MainActivity.cs      #   入口 Activity（含隐藏 WebView 运行时取参）
         ├── LoginActivity.cs     #   网盘登录 WebView
         └── AndroidManifest.xml
@@ -170,6 +190,7 @@ GeZiMobile/
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v1.4.38-ios-beta2 | 2027-01 | 新增 iOS 测试版（#22 / #23）：`GeZi.iOS` 宿主 + 全六网盘内置 `WKWebView` 登录 + 夸克/百度隐藏通道 + 「文件」App 导出与未签名 IPA |
 | v1.4.38 | 2027-01 | 夸克大文件取直链 23018 修复（#20 ZiTanIOI）：file/download 切换夸克客户端 UA + 修正错误呈现 |
 | v1.4.37 | 2027-01 | 夸克登录校验/解析/测速改走浏览器通道（#18 ZiTanIOI）：修校验卡住/Unknown/测速失败 |
 | v1.4.36 | 2027-01 | 检查更新兼容代理/限流（#16 ZiTanIOI）：API403 自动回退非API通道 |
@@ -250,7 +271,7 @@ GeZiMobile/
 ## 🔒 隐私说明
 
 - 本应用**完全在本机运行**，解析与下载直连各网盘官方服务器，无任何第三方中转、无统计上报
-- 账号 Cookie / 令牌仅保存在应用私有目录（`/data/data/com.gezi.downloader/`），卸载即删除
+- 账号 Cookie / 令牌仅保存在应用私有目录（Android：`/data/data/com.gezi.downloader/`；iOS：`Library/Application Support/GeZi`），卸载即删除
 - 任务记录（`tasks.json`）、设置（`settings.json`）同样仅存本机私有目录
 - 所需权限：`INTERNET`（网络）、所有文件访问（写公共下载目录）、通知（下载进度）
 - 剪贴板读取仅发生在用户主动点「粘贴」按钮时，不后台采集
