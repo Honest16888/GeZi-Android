@@ -33,9 +33,11 @@
              LinkBase="Backend" />
   </ItemGroup>
 
-  <!-- 复用同一套 WebView UI 资源，打包到 .app 根目录的 ui/ -->
+  <!-- 复用同一套 WebView UI 资源，打包到 .app 根目录的 ui/；图标 PNG 直接放 .app 根目录供 CFBundleIcons 引用 -->
   <ItemGroup>
     <BundleResource Include="..\GeZi.Mobile\Assets\ui\**\*"
                     Link="ui\%(RecursiveDir)%(Filename)%(Extension)" />
+    <BundleResource Include="Icons\*.png"
+                    Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
