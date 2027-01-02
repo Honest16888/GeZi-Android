@@ -19,6 +19,12 @@ public static class ApiServer
     /// <summary>WebView 切换主题(浅色/深色)时回调宿主更新系统状态栏/导航栏；Headless 无宿主时为 null。</summary>
     public static Action<bool> UiThemeChanged;
 
+    /// <summary>宿主剪贴板读取回调（iOS 宿主注入）。</summary>
+    public static Func<string> ClipboardReader;
+
+    /// <summary>宿主外部打开/分享回调（iOS 宿主注入，参数：本地落盘路径、本地流地址）。</summary>
+    public static Func<string, string, (bool ok, string err)> ExternalOpener;
+
     static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
     public static void Start(int port = 49527)
@@ -27,7 +33,7 @@ public static class ApiServer
         // 固定端口:WebView origin 稳定,localStorage(须知同意标记)跨启动保留;被占用才回退随机口
         try
         {
-#if ANDROID
+#if ANDROID || IOS
             _listener = new TcpListener(IPAddress.Loopback, port);   // 仅本机(WebView 同源)
 #else
             _listener = new TcpListener(IPAddress.Any, port);        // Docker/NAS: 局域网可访问
@@ -368,6 +374,13 @@ public static class ApiServer
             return Ok(new { text = "" });
         }
         catch (Exception ex) { return Err(ex.Message); }
+#elif IOS
+        try
+        {
+            var text = ClipboardReader?.Invoke() ?? "";
+            return Ok(new { text });
+        }
+        catch (Exception ex) { return Err(ex.Message); }
 #else
         // headless: 服务端无剪贴板,标记 unsupported → 前端走 prompt 手动粘贴兜底
         return Ok(new { text = "", unsupported = true });
@@ -403,6 +416,14 @@ public static class ApiServer
             intent.AddFlags(Android.Content.ActivityFlags.NewTask);
             Android.App.Application.Context.StartActivity(intent);
             return Ok(new { ok = true });
+#elif IOS
+            var url = "http://127.0.0.1:" + Port + "/api/stream/" + id;
+            if (ExternalOpener != null)
+            {
+                var (ok, err) = ExternalOpener(dest, url);
+                return ok ? Ok(new { ok = true }) : Err(string.IsNullOrEmpty(err) ? "无法打开分享/外部播放器" : err);
+            }
+            return Ok(new { ok = true, url = "/api/stream/" + id });
 #else
             // headless: 返回相对地址,浏览器新标签打开(同源)
             return Ok(new { ok = true, url = "/api/stream/" + id });
@@ -608,6 +629,8 @@ public static class ApiServer
         {
 #if ANDROID
             using var s = Android.App.Application.Context.Assets.Open(name);
+#elif IOS
+            using var s = File.OpenRead(Path.Combine(Foundation.NSBundle.MainBundle.ResourcePath, name));
 #else
             using var s = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
 #endif
@@ -624,6 +647,8 @@ public static class ApiServer
         {
 #if ANDROID
             using var s = Android.App.Application.Context.Assets.Open(name);
+#elif IOS
+            using var s = File.OpenRead(Path.Combine(Foundation.NSBundle.MainBundle.ResourcePath, name));
 #else
             using var s = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
 #endif
@@ -648,6 +673,8 @@ public static class ApiServer
             outDir = DownloadService.EffectiveOutDir(),
 #if ANDROID
             platform = "android",
+#elif IOS
+            platform = "ios",
 #else
             platform = "headless",
 #endif
@@ -889,6 +916,8 @@ public static class ApiServer
         intent.AddFlags(Android.Content.ActivityFlags.NewTask);
         Android.App.Application.Context.StartActivity(intent);
         return Ok(new { ok = true });
+#elif IOS
+        return Err("iOS 版当前请在账号页点「导Cookie」粘贴导入");
 #else
         return Err("Docker 版请在账号页点「导Cookie」粘贴导入");
 #endif

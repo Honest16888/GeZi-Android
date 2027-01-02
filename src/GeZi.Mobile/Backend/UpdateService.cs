@@ -606,6 +606,9 @@ public static class UpdateService
         {
             return new CheckResult { ok = false, error = ex.GetBaseException().Message };
         }
+#elif IOS
+        return new CheckResult { ok = false, code = "IOS_MANUAL",
+            error = "iOS 版暂不支持应用内安装：请在 Releases 页面下载最新 IPA 使用巨魔或自签工具更新" };
 #else
         return new CheckResult { ok = false, code = "HEADLESS",
             error = "无头版没有安装器：请在浏览器打开 Releases 手动下载 APK 更新" };

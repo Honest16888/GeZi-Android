@@ -1,0 +1,90 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feat/ios-*'
+    paths:
+      - 'src/GeZi.iOS/**'
+      - 'src/GeZi.Mobile/Backend/**'
+      - 'src/GeZi.Mobile/Assets/ui/**'
+      - '.github/workflows/build-ios.yml'
+  pull_request:
+    paths:
+      - 'src/GeZi.iOS/**'
+      - 'src/GeZi.Mobile/Backend/**'
+      - 'src/GeZi.Mobile/Assets/ui/**'
+      - '.github/workflows/build-ios.yml'
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout GeZi-Android
+        uses: actions/checkout@v4
+        with:
+          path: workspace/GeZi-Android
+
+      - name: Checkout GeZi-downloader (v2.5.0)
+        uses: actions/checkout@v4
+        with:
+          repository: huaotem-bot/GeZi-downloader
+          ref: v2.5.0
+          path: workspace/GeZi-downloader
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install .NET iOS workload
+        run: |
+          xcodebuild -version
+          dotnet workload install ios
+
+      - name: Publish GeZi.iOS (ios-arm64 Release, unsigned)
+        run: |
+          dotnet publish workspace/GeZi-Android/src/GeZi.iOS/GeZi.iOS.csproj \
+            -f net8.0-ios \
+            -c Release \
+            -r ios-arm64 \
+            -p:EnableCodeSigning=false \
+            -p:BuildIpa=false
+
+      - name: Package and verify unsigned IPA
+        id: pkg
+        run: |
+          set -euo pipefail
+          CSPROJ="workspace/GeZi-Android/src/GeZi.iOS/GeZi.iOS.csproj"
+          VER="$(sed -n 's/.*<ApplicationDisplayVersion>\(.*\)<\/ApplicationDisplayVersion>.*/\1/p' "$CSPROJ" | head -n 1)"
+          VER="${VER:-dev}"
+
+          APP_DIR="$(find workspace/GeZi-Android/src/GeZi.iOS/bin/Release/net8.0-ios/ios-arm64 -maxdepth 3 -name 'GeZi.iOS.app' -type d | head -n 1)"
+          echo "Found app bundle: $APP_DIR"
+          test -n "$APP_DIR"
+
+          echo "=== Verify Info.plist, Mach-O binary, and bundled UI assets ==="
+          plutil -lint "$APP_DIR/Info.plist"
+          file "$APP_DIR/GeZi.iOS"
+          test -f "$APP_DIR/ui/index.html"
+          test -f "$APP_DIR/ui/app.js"
+          test -f "$APP_DIR/ui/style.css"
+          test -f "$APP_DIR/ui/fonts/Geist.woff2"
+          ls -la "$APP_DIR/ui"
+
+          mkdir -p dist/Payload
+          cp -R "$APP_DIR" dist/Payload/GeZi.iOS.app
+          IPA_NAME="GeZiMobile-v${VER}-ios-unsigned.ipa"
+          (cd dist && zip -qr "../${IPA_NAME}" Payload)
+          unzip -t "${IPA_NAME}" >/dev/null
+          ls -lh "${IPA_NAME}"
+          shasum -a 256 "${IPA_NAME}"
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.ipa_name }}
+          path: ${{ steps.pkg.outputs.ipa_name }}
+          retention-days: 30

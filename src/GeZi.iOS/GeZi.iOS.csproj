@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GeZi.iOS</AssemblyName>
+    <RootNamespace>GeZi.Mobile</RootNamespace>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <ApplicationId>com.gezi.downloader</ApplicationId>
+    <ApplicationTitle>鸽子下载</ApplicationTitle>
+    <ApplicationVersion>86</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.38</ApplicationDisplayVersion>
+    <!-- 保留用户程序集与 System.Text.Json 反射元数据，开启混合解释器规避 iOS AOT 泛型限制 -->
+    <MtouchLink>SdkOnly</MtouchLink>
+    <UseInterpreter>true</UseInterpreter>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- 默认关闭签名，支持无苹果开发者证书在 macOS runner 产出未签名 IPA（供巨魔 / AltStore / Sideloadly 侧载） -->
+    <EnableCodeSigning Condition="'$(EnableCodeSigning)' == ''">false</EnableCodeSigning>
+    <BuildIpa>false</BuildIpa>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GeZi.Core\GeZi.Core.csproj" />
+    <ProjectReference Include="..\GeZi.Providers\GeZi.Providers.csproj" />
+    <ProjectReference Include="..\GeZi.DownloadEngine\GeZi.DownloadEngine.csproj" />
+  </ItemGroup>
+
+  <!-- 复用 Android 宿主的 Backend 层（已用 #if ANDROID / #elif IOS 解耦） -->
+  <ItemGroup>
+    <Compile Include="..\GeZi.Mobile\Backend\*.cs"
+             Exclude="..\GeZi.Mobile\Backend\DownloadForegroundService.cs;..\GeZi.Mobile\Backend\PanWv.cs;..\GeZi.Mobile\Backend\QuarkWv.cs"
+             LinkBase="Backend" />
+  </ItemGroup>
+
+  <!-- 复用同一套 WebView UI 资源，打包到 .app 根目录的 ui/ -->
+  <ItemGroup>
+    <BundleResource Include="..\GeZi.Mobile\Assets\ui\**\*"
+                    Link="ui\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
