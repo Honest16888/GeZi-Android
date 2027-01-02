@@ -88,6 +88,7 @@ html,body{min-height:100%}
 body{
   background:var(--bg);color:var(--fg);
   font-family:var(--font);font-size:16px;line-height:24px;font-weight:400;
+  padding-top:var(--safe-t);
   padding-bottom:calc(var(--dock-h) + var(--s-400) + var(--safe-b));
   -webkit-font-smoothing:antialiased;
   transition:background-color .25s var(--ease),color .25s var(--ease);
