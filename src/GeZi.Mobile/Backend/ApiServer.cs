@@ -60,25 +60,34 @@ public static class ApiServer
                 var name = ShareService.DisplayName(k);
                 try
                 {
-                    using var cts = new System.Threading.CancellationTokenSource(12000);
-                    var p = ShareService.GetProvider(k);
-                    var (ok, _) = await p.ValidateAsync(cts.Token).ConfigureAwait(false);
-                    var err = p.LastError ?? "";
-                    var state = (p as IPanLoginStateSource)?.LoginState;
 #if ANDROID
-                    // 夸克：Android 上 .NET HttpClient 被风控(TLS 指纹)，接口复核常失败；改走隐藏 WebView 浏览器通道
-                    // 在 pan.quark.cn 同源上下文里 fetch account/info（真实 Chrome 指纹 + Cookie）再确认一次。
-                    if (!ok && k == PanKind.Quark && (state == null || state.Status != PanLoginStatus.Expired))
+                    // 夸克：Android 上 .NET HttpClient 被 TLS 指纹风控（ValidateAsync 内部 account/info→ListDir 会 30s×N 超时），
+                    // 先走隐藏 WebView 浏览器通道（pan.quark.cn 同源 fetch account/info，真实 Chrome 指纹 + Cookie）
+                    if (k == PanKind.Quark)
                     {
-                        var nick = await QuarkWvValidateAsync().ConfigureAwait(false);
-                        if (!string.IsNullOrEmpty(nick))
+                        var bnick = await ShareService.QuarkBrowserValidateAsync(10000).ConfigureAwait(false);
+                        if (!string.IsNullOrEmpty(bnick))
                         {
                             AccountStore.MarkAlive(k);
-                            LogStore.I("登录态复核[" + name + "]: 有效(浏览器通道" + (nick == "已登录用户" ? "" : ": " + nick) + ")");
+                            LogStore.I("登录态复核[" + name + "]: 有效(浏览器通道" + (bnick == "已登录用户" ? "" : ": " + bnick) + ")");
                             continue;
                         }
                     }
 #endif
+                    var p = ShareService.GetProvider(k);
+                    using var cts = new System.Threading.CancellationTokenSource(12000);
+                    var vt = p.ValidateAsync(cts.Token);
+                    // 部分适配器（如夸克 QuarkClient.ValidateAsync）不响应取消令牌 → 加等待上限，避免卡住后续网盘的复核
+                    var done = await System.Threading.Tasks.Task.WhenAny(vt, System.Threading.Tasks.Task.Delay(12000)).ConfigureAwait(false);
+                    if (done != vt)
+                    {
+                        _ = vt.ContinueWith(t => { _ = t.Exception; }, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+                        LogStore.I("登录态复核[" + name + "]: 接口校验超时，保持已登录");
+                        continue;
+                    }
+                    var (ok, _) = await vt.ConfigureAwait(false);
+                    var err = p.LastError ?? "";
+                    var state = (p as IPanLoginStateSource)?.LoginState;
                     if (ok)
                     {
                         AccountStore.MarkAlive(k);
@@ -109,30 +118,6 @@ public static class ApiServer
             }
         });
     }
-
-#if ANDROID
-    /// <summary>夸克浏览器通道复核：在 QuarkWv 的 pan.quark.cn 页面上下文里 fetch account/info。
-    /// 返回昵称（至少「已登录用户」）表示有效；返回 null 表示拿不到正面证据（不改登录态）。</summary>
-    static async Task<string> QuarkWvValidateAsync()
-    {
-        try
-        {
-            var r = await QuarkWv.FetchAsync("GET", "https://pan.quark.cn/account/info?fr=pc&platform=pc", null, 15000).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:")) return null;
-            using var d = JsonDocument.Parse(r);
-            var root = d.RootElement;
-            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data)
-                && data.ValueKind == JsonValueKind.Object && data.EnumerateObject().Any())
-            {
-                string nick = "";
-                if (data.TryGetProperty("nickname", out var nn) && nn.ValueKind == JsonValueKind.String) nick = nn.GetString() ?? "";
-                return string.IsNullOrEmpty(nick) ? "已登录用户" : nick;
-            }
-            return null;
-        }
-        catch (Exception ex) { LogStore.I("夸克浏览器通道复核异常: " + ex.Message); return null; }
-    }
-#endif
 
     public static void Stop()
     {
@@ -487,6 +472,21 @@ public static class ApiServer
 
         try
         {
+#if ANDROID
+            // 夸克：Android .NET 直连 pan.quark.cn 被 TLS 指纹风控（_speedHttp 直接超时失败）→ 改在隐藏 WebView
+            // 页面上下文里测（真实 Chrome 指纹 + 页面 Cookie，与浏览器同一条路径）
+            if (kind == 0)
+            {
+                var (qtOk, qtMs, qtBytes, qtErr) = QuarkWv.FetchTimedAsync(url, 10000).GetAwaiter().GetResult();
+                if (qtOk && qtMs > 0 && qtBytes > 0)
+                {
+                    double qtKbps = qtBytes / 1024.0 / (qtMs / 1000.0);
+                    LogStore.I("[测速] 夸克走浏览器通道: " + qtMs + "ms, " + qtBytes + "B");
+                    return Ok(new { kind, ok = true, latencyMs = qtMs, kbps = Math.Round(qtKbps, 1), bytes = qtBytes });
+                }
+                LogStore.I("[测速] 夸克浏览器通道测速失败(" + qtErr + ")，回退直连测速");
+            }
+#endif
             var sw = Stopwatch.StartNew();
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.TryAddWithoutValidation("User-Agent",

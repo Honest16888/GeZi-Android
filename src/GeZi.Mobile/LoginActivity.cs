@@ -520,51 +520,76 @@ public class LoginActivity : Activity
         _hint.Text = hint;
         var pageUrl = "";
         try { pageUrl = _web?.Url ?? ""; } catch { }
-        System.Threading.Tasks.Task.Run(() =>
+        System.Threading.Tasks.Task.Run(async () =>
         {
-            string msg;
+            string msg = "";
             try
             {
-                // 每次校验前强制换新 provider —— 不用启动时缓存的旧 Cookie 校验
-                try { ShareService.InvalidateProvider(_kind); } catch { }
-                var p = ShareService.GetProvider(_kind);
-                using var cts = new System.Threading.CancellationTokenSource(20000);
-                var (ok, nick) = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
-                if (!ok)
+                bool ok = false;
+                string nick = "";
+                if (_kind == PanKind.Quark)
                 {
-                    // 网络抖动重试一次：首次失败会把死连接从池里丢掉，第二次走新连接（修「网页能开但接口 Connection failure」）
-                    try
+                    // 夸克：Android 上 .NET HttpClient 被 TLS 指纹风控，接口校验（account/info → ListDir）会 30s×N 超时，
+                    // 界面一直停在「校验中…」。改走隐藏 WebView 浏览器通道（pan.quark.cn 同源 fetch account/info），
+                    // 拿不到正面证据再看页面是否已进入网盘（页面已在网盘内 = 服务端认可会话）。
+                    var bnick = await ShareService.QuarkBrowserValidateAsync(8000).ConfigureAwait(false);
+                    if (!string.IsNullOrEmpty(bnick)) { ok = true; nick = bnick; }
+                    else if (pageUrl.Contains("/list") || pageUrl.Contains("/drive"))
                     {
-                        System.Threading.Tasks.Task.Delay(800).GetAwaiter().GetResult();
-                        var retry = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
-                        ok = retry.ok;
-                        nick = retry.nick;
+                        LogStore.I("校验结果[夸克网盘]: 浏览器通道未返回，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
+                        ok = true; nick = "已登录用户";
                     }
-                    catch { }
+                    else
+                    {
+                        msg = "校验失败：夸克浏览器通道未确认登录态（页面未进入网盘），请确认页面已进入网盘后重试";
+                    }
+                }
+                else
+                {
+                    // 每次校验前强制换新 provider —— 不用启动时缓存的旧 Cookie 校验
+                    try { ShareService.InvalidateProvider(_kind); } catch { }
+                    var p = ShareService.GetProvider(_kind);
+                    using var cts = new System.Threading.CancellationTokenSource(20000);
+                    var (ok0, nick0) = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
+                    ok = ok0; nick = nick0;
+                    if (!ok)
+                    {
+                        // 网络抖动重试一次：首次失败会把死连接从池里丢掉，第二次走新连接（修「网页能开但接口 Connection failure」）
+                        try
+                        {
+                            System.Threading.Tasks.Task.Delay(800).GetAwaiter().GetResult();
+                            var retry = p.ValidateAsync(cts.Token).GetAwaiter().GetResult();
+                            ok = retry.ok;
+                            nick = retry.nick;
+                        }
+                        catch { }
+                    }
+                    if (!ok)
+                    {
+                        // UC / 迅雷：WebView 已实际进入网盘页 = 服务端认可会话；接口层被风控时按通过处理（#10）
+                        var pageOk = (_kind == PanKind.Quark || _kind == PanKind.Uc)
+                                && (pageUrl.Contains("/list") || pageUrl.Contains("/drive"))
+                            || (_kind == PanKind.Xunlei) && pageUrl.Contains("pan.xunlei.com") && !pageUrl.Contains("login");
+                        if (pageOk)
+                        {
+                            LogStore.I("校验结果[" + ShareService.DisplayName(_kind) + "]: 接口校验未通过，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
+                            msg = "登录成功：页面已验证（接口被风控忽略）";
+                        }
+                        else
+                        {
+                            var why = ShareService.ValidateFailReason(p);
+                            msg = "校验失败：" + (string.IsNullOrEmpty(why) ? "账号接口未通过（Cookie 可能不全或被风控），请退出后重新登录" : why);
+                        }
+                    }
                 }
                 if (ok)
                 {
                     var rec = AccountStore.Get(_kind);
-                    if (rec != null && !string.IsNullOrEmpty(nick)) { rec.Name = nick; AccountStore.Save(_kind, rec); }
+                    if (rec != null && !string.IsNullOrEmpty(nick) && nick != "已登录用户") { rec.Name = nick; AccountStore.Save(_kind, rec); }
+                    AccountStore.MarkAlive(_kind);
                     msg = "登录成功：" + nick;
                 }
-                else
-                {
-                    // 夸克/UC：WebView 已实际进入网盘页 = 服务端认可会话；接口层被风控时按通过处理（#10）
-                    var pageOk = (_kind == PanKind.Quark || _kind == PanKind.Uc)
-                            && (pageUrl.Contains("/list") || pageUrl.Contains("/drive"))
-                        || (_kind == PanKind.Xunlei) && pageUrl.Contains("pan.xunlei.com") && !pageUrl.Contains("login");
-                    if (pageOk)
-                    {
-                        LogStore.I("校验结果[" + ShareService.DisplayName(_kind) + "]: 接口校验未通过，但页面已在网盘内(" + pageUrl + ")，按登录成功处理");
-                        msg = "登录成功：页面已验证（接口被风控忽略）";
-                    }
-                    else
-                    {
-                        var why = ShareService.ValidateFailReason(p);
-                        msg = "校验失败：" + (string.IsNullOrEmpty(why) ? "账号接口未通过（Cookie 可能不全或被风控），请退出后重新登录" : why);
-                    }
-                }
+                else if (msg.Length == 0) msg = "校验失败：未确认登录态，请重新登录";
             }
             catch (Exception ex) { msg = "校验异常：" + ex.Message; }
             LogStore.I("校验结果[" + ShareService.DisplayName(_kind) + "]: " + msg);

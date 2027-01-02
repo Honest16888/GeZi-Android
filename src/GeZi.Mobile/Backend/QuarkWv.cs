@@ -125,6 +125,51 @@ public static class QuarkWv
         finally { _fetchGate.Release(); }
     }
 
+    /// <summary>在夸克页面上下文里 GET 一个同源地址，返回耗时(ms)与响应字节数（测速用：真实浏览器指纹 + 页面 Cookie）。</summary>
+    public static async Task<(bool ok, long ms, long bytes, string err)> FetchTimedAsync(string url, int timeoutMs = 10000)
+    {
+        if (!await EnsureLoadedAsync()) return (false, 0, 0, "页面未就绪");
+        await _fetchGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var urlJs = System.Text.Json.JsonSerializer.Serialize(url ?? "");
+            var p1 = @"(function(){
+  window.__gezi_qt = null;
+  var t0 = performance.now();
+  try {
+    fetch(" + urlJs + @", { credentials: 'include' })
+      .then(function(r){ return r.arrayBuffer().then(function(b){ window.__gezi_qt = JSON.stringify({ ok: r.ok, ms: Math.round(performance.now() - t0), len: b.byteLength }); }); })
+      .catch(function(e){ window.__gezi_qt = JSON.stringify({ ok: false, err: String(e) }); });
+  } catch(e) { window.__gezi_qt = JSON.stringify({ ok: false, err: String(e) }); }
+  return 'P';
+})()";
+            var p2 = @"(function(){ return (typeof window.__gezi_qt === 'string') ? window.__gezi_qt : 'PENDING'; })()";
+            try
+            {
+                await EvalAsync(p1, 4000);
+                long deadline = Environment.TickCount64 + Math.Max(2000, timeoutMs);
+                while (Environment.TickCount64 < deadline)
+                {
+                    await Task.Delay(100);
+                    var v = await EvalAsync(p2, 4000);
+                    if (string.IsNullOrEmpty(v) || v == "null") continue;
+                    if (v.Length >= 2 && v[0] == '"') v = System.Text.Json.JsonSerializer.Deserialize<string>(v) ?? v;
+                    if (v.Length == 0 || v == "PENDING") continue;
+                    using var d = System.Text.Json.JsonDocument.Parse(v);
+                    var root = d.RootElement;
+                    bool ok = root.TryGetProperty("ok", out var oe) && oe.ValueKind == System.Text.Json.JsonValueKind.True;
+                    long ms = root.TryGetProperty("ms", out var me) && me.TryGetInt64(out var m) ? m : 0;
+                    long len = root.TryGetProperty("len", out var le) && le.TryGetInt64(out var l) ? l : 0;
+                    string err = root.TryGetProperty("err", out var ee) && ee.ValueKind == System.Text.Json.JsonValueKind.String ? ee.GetString() ?? "" : "";
+                    return (ok, ms, len, err);
+                }
+                return (false, 0, 0, "取响应超时");
+            }
+            catch (Exception ex) { return (false, 0, 0, ex.Message); }
+        }
+        finally { _fetchGate.Release(); }
+    }
+
     public static async Task<string> EvalAsync(string js, int timeoutMs)
     {
         var tcs = new TaskCompletionSource<string>();

@@ -93,6 +93,13 @@ public static class ShareService
     {
         var p = GetProvider(share.Kind);
         if (!p.IsLoggedIn) throw new Exception(DisplayName(share.Kind) + " 未登录，请先到「账号」页登录");
+#if ANDROID
+        // Android 上 .NET HttpClient 直连夸克被 TLS 指纹风控（接口 30s 超时/被拒），只有隐藏 WebView 浏览器通道
+        // （QuarkWv：真实 Chrome 上下文 + 页面 Cookie）能通 —— 夸克分享探测与列目录直接优先走浏览器通道，
+        // 不再先干等 HTTP 30 秒超时（旧逻辑超时后 URL 里的 "token" 还会被误判成「登录态或账号权限问题」且不触发兜底）。
+        if (share.Kind == PanKind.Quark)
+            return await QuarkProbeBrowserFirstAsync(share, p, ct).ConfigureAwait(false);
+#endif
         ShareProbeResult probe;
         try { probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false); }
         catch (Exception ex)
@@ -102,64 +109,8 @@ public static class ShareService
             await System.Threading.Tasks.Task.Delay(1000, ct);
             probe = await p.ProbeShareAsync(share, ct).ConfigureAwait(false);
         }
-#if ANDROID
-        bool quarkBrowser = false;
-        string quarkBrowserStoken = "";
-        if (share.Kind == PanKind.Quark && probe != null && probe.Status == ShareProbeStatus.Unknown
-            && probe.Reason != null && (probe.Reason.Contains("网络没通") || probe.Reason.Contains("换不到分享凭证")))
-        {
-            // Android .NET 的 TLS 指纹被夸克风控（桌面能过、本机过不去）→ 用真实浏览器上下文重试
-            var st = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
-            if (st.Length > 0)
-            {
-                LogStore.I("[解析] 夸克浏览器通道取到凭证，HTTP 通道被风控");
-                probe = new ShareProbeResult { Status = ShareProbeStatus.Alive };
-                quarkBrowser = true;
-                quarkBrowserStoken = st;
-            }
-            else probe = new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道也失败），过会儿再试" };
-        }
-#endif
         if (probe.Status != ShareProbeStatus.Alive)
             return (probe, new List<PanFileEntry>());
-#if ANDROID
-        if (share.Kind == PanKind.Quark)
-        {
-            if (quarkBrowser)
-            {
-                // HTTP 已被风控（浏览器通道刚拿到凭证）：列表也直接走浏览器通道，别再请求注定失败的 HTTP 接口
-                try
-                {
-                    var wvList = await QuarkListFallbackAsync(share, null, null, ct, quarkBrowserStoken).ConfigureAwait(false);
-                    return (probe, wvList);
-                }
-                catch (Exception ex)
-                {
-                    LogStore.E("[解析] 夸克浏览器通道列目录失败: " + ex.Message);
-                    return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道列目录失败）：" + ex.Message }, new List<PanFileEntry>());
-                }
-            }
-            try
-            {
-                var list2 = await p.ListShareAsync(share, null, ct).ConfigureAwait(false);
-                return (probe, list2?.ToList() ?? new List<PanFileEntry>());
-            }
-            catch (Exception ex)
-            {
-                // 探测 HTTP 通了但列目录失败（连接抖动/风控）→ 同样用浏览器通道兜底
-                try
-                {
-                    var wvList = await QuarkListFallbackAsync(share, null, ex, ct).ConfigureAwait(false);
-                    return (probe, wvList);
-                }
-                catch (Exception ex2)
-                {
-                    LogStore.E("[解析] 夸克浏览器通道列目录失败: " + ex2.Message);
-                    return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道列目录失败）：" + ex2.Message }, new List<PanFileEntry>());
-                }
-            }
-        }
-#endif
         var list = await p.ListShareAsync(share, null, ct).ConfigureAwait(false);
         return (probe, list?.ToList() ?? new List<PanFileEntry>());
     }
@@ -167,6 +118,19 @@ public static class ShareService
     public static async Task<List<PanFileEntry>> ListAsync(PanShareRef share, string parentFid, CancellationToken ct)
     {
         var p = GetProvider(share.Kind);
+#if ANDROID
+        if (share.Kind == PanKind.Quark)
+        {
+            // 浏览器通道优先（同 ProbeAsync：Android .NET 直连夸克被 TLS 指纹风控）
+            try
+            {
+                var st = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
+                if (st.Length > 0)
+                    return await QuarkListFallbackAsync(share, parentFid, null, ct, st).ConfigureAwait(false);
+            }
+            catch (Exception ex) { LogStore.I("[解析] 夸克浏览器通道列目录失败，回退 HTTP: " + ex.Message); }
+        }
+#endif
         try
         {
             var list = await p.ListShareAsync(share, parentFid, ct).ConfigureAwait(false);
@@ -190,10 +154,19 @@ public static class ShareService
         {
             if (share.Kind == PanKind.Quark)
             {
-                try { return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false); }
 #if ANDROID
-                catch (Exception ex) { return await QuarkDlinkFallbackAsync(share, files, parentFid, ex, ct).ConfigureAwait(false); }
+                // Android：.NET 直连夸克被 TLS 指纹风控 → 直链优先走浏览器通道（QuarkWv），失败再回退 HTTP
+                Exception wvErr = null;
+                try { return await QuarkDlinkFallbackAsync(share, files, parentFid, null, ct).ConfigureAwait(false); }
+                catch (Exception exw)
+                {
+                    wvErr = exw;
+                    LogStore.I("[解析] 夸克浏览器通道取直链失败，回退 HTTP 通道: " + exw.Message);
+                }
+                try { return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false); }
+                catch (Exception ex) { throw new Exception((wvErr != null ? wvErr.Message + "；" : "") + ex.Message); }
 #else
+                try { return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false); }
                 catch (Exception) { throw; }
 #endif
             }
@@ -303,21 +276,185 @@ public static class ShareService
     /// <summary>浏览器通道取夸克分享凭证（stoken）；失败返回空串。</summary>
     static async Task<string> QuarkTokenAsync(PanShareRef share, CancellationToken ct)
     {
-        var body = "{\"pwd_id\":\"" + (share.ShareId ?? "") + "\",\"passcode\":\"" + (share.Passcode ?? "") + "\"}";
-        var r = await QuarkWv.FetchAsync("POST", QuarkTokenUrl, body, 15000).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:") || r == "PENDING" || r == "\"PENDING\"") return "";
+        var tk = await QuarkTokenInfoAsync(share, ct).ConfigureAwait(false);
+        if (tk.Stoken.Length == 0) LogStore.I("[解析] 夸克浏览器通道取凭证失败: " + tk.Describe());
+        return tk.Stoken;
+    }
+
+    enum QuarkTokenFail { None, Passcode, Invalid, Other }
+
+    sealed class QuarkTokenResult
+    {
+        public string Stoken = "";
+        public long Code;
+        public string Message = "";
+        public string Error = "";
+        public QuarkTokenFail Fail = QuarkTokenFail.None;
+        public string Describe()
+        {
+            if (Stoken.Length > 0) return "stoken " + Stoken.Length + " 字";
+            if (Message.Length > 0) return "code=" + Code + " " + Message;
+            if (Error.Length > 0) return Error;
+            return "code=" + Code;
+        }
+    }
+
+    /// <summary>浏览器通道取夸克分享凭证；带回业务码/文案，用于区分「需要提取码 / 链接失效 / 暂时判断不了」。</summary>
+    static async Task<QuarkTokenResult> QuarkTokenInfoAsync(PanShareRef share, CancellationToken ct)
+    {
+        var res = new QuarkTokenResult();
+        string raw;
         try
         {
-            using var d = System.Text.Json.JsonDocument.Parse(r);
-            return JStr(d.RootElement.TryGetProperty("data", out var dd) ? dd : d.RootElement, "stoken");
+            var body = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["pwd_id"] = share.ShareId ?? "",
+                ["passcode"] = share.Passcode ?? "",
+            });
+            raw = await QuarkWv.FetchAsync("POST", QuarkTokenUrl, body, 12000).ConfigureAwait(false);
         }
-        catch { LogStore.I("[解析] 夸克浏览器通道 token 响应异常 raw=" + r.Substring(0, Math.Min(200, r.Length))); return ""; }
+        catch (Exception ex) { res.Error = ex.Message; res.Fail = QuarkTokenFail.Other; return res; }
+
+        if (string.IsNullOrEmpty(raw) || raw.StartsWith("ERR:") || raw == "PENDING" || raw == "\"PENDING\"")
+        {
+            res.Error = string.IsNullOrEmpty(raw) ? "无响应" : raw;
+            res.Fail = QuarkTokenFail.Other;
+            return res;
+        }
+        try
+        {
+            using var d = System.Text.Json.JsonDocument.Parse(raw);
+            var root = d.RootElement;
+            res.Code = JLong(root, "code");
+            res.Message = JStr(root, "message");
+            var data = root.TryGetProperty("data", out var dd) ? dd : default;
+            var st = JStr(data, "stoken");
+            if (st.Length > 0 && JLong(root, "status") == 200 && res.Code == 0)
+            {
+                res.Stoken = st;
+                return res;
+            }
+            var msg = res.Message ?? "";
+            if (res.Code == 41008
+                || msg.IndexOf("提取码", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("密码", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("passcode", StringComparison.OrdinalIgnoreCase) >= 0)
+                res.Fail = QuarkTokenFail.Passcode;
+            else if (msg.IndexOf("不存在", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("失效", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("已删除", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("取消", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("invalid", StringComparison.OrdinalIgnoreCase) >= 0)
+                res.Fail = QuarkTokenFail.Invalid;
+            else
+                res.Fail = QuarkTokenFail.Other;
+            if (msg.Length == 0)
+                res.Error = "code=" + res.Code + " raw=" + raw.Substring(0, Math.Min(160, raw.Length));
+            return res;
+        }
+        catch (Exception ex)
+        {
+            res.Error = "响应解析失败: " + ex.Message;
+            res.Fail = QuarkTokenFail.Other;
+            return res;
+        }
+    }
+
+    static ShareProbeResult QuarkTokenFailProbe(QuarkTokenResult tk)
+    {
+        if (tk.Fail == QuarkTokenFail.Passcode)
+            return new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘需要提取码或提取码不正确，暂时判断不了" };
+        if (tk.Fail == QuarkTokenFail.Invalid)
+            return new ShareProbeResult { Status = ShareProbeStatus.Invalid, Reason = "链接已失效" };
+        var why = tk.Message.Length > 0 ? tk.Message : (tk.Error.Length > 0 ? tk.Error : "未知错误");
+        return new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘暂时判断不了（" + why + "），过会儿再试" };
+    }
+
+    /// <summary>夸克浏览器通道校验：在 QuarkWv 的 pan.quark.cn 页面上下文 fetch account/info。
+    /// 返回昵称（至少「已登录用户」）表示有效；返回空串表示拿不到正面证据。</summary>
+    public static async Task<string> QuarkBrowserValidateAsync(int timeoutMs = 8000)
+    {
+        try
+        {
+            var r = await QuarkWv.FetchAsync("GET", "https://pan.quark.cn/account/info?fr=pc&platform=pc", null, timeoutMs).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(r) || r.StartsWith("ERR:")) return "";
+            using var d = System.Text.Json.JsonDocument.Parse(r);
+            var root = d.RootElement;
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("data", out var data)
+                && data.ValueKind == System.Text.Json.JsonValueKind.Object && data.EnumerateObject().Any())
+            {
+                string nick = "";
+                if (data.TryGetProperty("nickname", out var nn) && nn.ValueKind == System.Text.Json.JsonValueKind.String) nick = nn.GetString() ?? "";
+                return string.IsNullOrEmpty(nick) ? "已登录用户" : nick;
+            }
+            return "";
+        }
+        catch (Exception ex) { LogStore.I("[夸克] 浏览器通道校验异常: " + ex.Message); return ""; }
+    }
+
+    /// <summary>Android 夸克：浏览器通道优先探测（取凭证 → 列目录）。只有浏览器通道不可用才回退 HTTP（限时 8 秒）。</summary>
+    static async Task<(ShareProbeResult probe, List<PanFileEntry> entries)> QuarkProbeBrowserFirstAsync(
+        PanShareRef share, IPanProvider p, CancellationToken ct)
+    {
+        var tk = await QuarkTokenInfoAsync(share, ct).ConfigureAwait(false);
+        if (tk.Stoken.Length > 0)
+        {
+            try
+            {
+                var entries = await QuarkListFallbackAsync(share, null, null, ct, tk.Stoken).ConfigureAwait(false);
+                LogStore.I("[解析] 夸克浏览器通道探测成功：凭证 " + tk.Stoken.Length + " 字，根目录 " + entries.Count + " 项");
+                return (new ShareProbeResult { Status = ShareProbeStatus.Alive }, entries);
+            }
+            catch (Exception ex)
+            {
+                LogStore.E("[解析] 夸克浏览器通道列目录失败: " + ex.Message);
+                return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘（浏览器通道列目录失败）：" + ex.Message }, new List<PanFileEntry>());
+            }
+        }
+        if (tk.Fail != QuarkTokenFail.Other)
+        {
+            var pr = QuarkTokenFailProbe(tk);
+            LogStore.I("[解析] 夸克浏览器通道取凭证失败: " + tk.Describe() + " → " + pr.Status + " " + pr.Reason);
+            return (pr, new List<PanFileEntry>());
+        }
+        // 浏览器通道不可用（隐藏 WebView 未就绪/超时）→ 回退 HTTP 探测，但限时 8 秒，避免干等 30 秒超时
+        LogStore.I("[解析] 夸克浏览器通道不可用(" + tk.Describe() + ")，回退 HTTP 探测(限时 8 秒)");
+        try
+        {
+            var probe = await AwaitBounded(p.ProbeShareAsync(share, ct), 8000, null).ConfigureAwait(false);
+            if (probe == null)
+                return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘暂时判断不了（浏览器通道未就绪，接口也超时），过会儿再试" }, new List<PanFileEntry>());
+            if (probe.Status != ShareProbeStatus.Alive)
+                return (probe, new List<PanFileEntry>());
+            var list = await AwaitBounded(p.ListShareAsync(share, null, ct), 8000, null).ConfigureAwait(false);
+            if (list != null)
+                return (probe, list.ToList());
+            var wvList = await QuarkListFallbackAsync(share, null, null, ct).ConfigureAwait(false);
+            return (probe, wvList);
+        }
+        catch (Exception ex)
+        {
+            LogStore.E("[解析] 夸克 HTTP 回退探测失败: " + ex.Message);
+            return (new ShareProbeResult { Status = ShareProbeStatus.Unknown, Reason = "夸克云盘暂时判断不了（" + ex.Message + "），过会儿再试" }, new List<PanFileEntry>());
+        }
+    }
+
+    /// <summary>给不响应 CancellationToken 的旧接口加等待上限：超时返回 onTimeout，后台任务自行收尾（不抛）。</summary>
+    static async Task<T> AwaitBounded<T>(Task<T> task, int timeoutMs, T onTimeout)
+    {
+        var done = await System.Threading.Tasks.Task.WhenAny(task, System.Threading.Tasks.Task.Delay(timeoutMs)).ConfigureAwait(false);
+        if (done != task)
+        {
+            _ = task.ContinueWith(t => { _ = t.Exception; }, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+            return onTimeout;
+        }
+        return await task.ConfigureAwait(false);
     }
 
     /// <summary>浏览器通道分页拉夸克分享列表（HTTP 被 TLS 指纹风控时的兜底）。</summary>
     static async Task<List<PanFileEntry>> QuarkListFallbackAsync(PanShareRef share, string parentFid, Exception cause, CancellationToken ct, string stoken = null)
     {
-        LogStore.I("[解析] 夸克列表走浏览器通道（" + (cause == null ? "HTTP 通道被风控" : cause.Message) + "）");
+        LogStore.I("[解析] 夸克列表走浏览器通道（" + (cause == null ? "浏览器通道优先" : cause.Message) + "）");
         if (string.IsNullOrEmpty(stoken)) stoken = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
         if (stoken.Length == 0) throw new Exception("夸克浏览器通道也取不到分享凭证");
         var pdir = string.IsNullOrEmpty(parentFid) ? "0" : parentFid;
@@ -362,7 +499,7 @@ public static class ShareService
     static async Task<List<DownloadLink>> QuarkDlinkFallbackAsync(PanShareRef share, List<PanFileEntry> files, string parentFid, Exception cause, CancellationToken ct)
     {
         var why = cause == null ? "" : cause.Message;
-        LogStore.I("[解析] 夸克 HTTP 直链失败，改走浏览器通道：" + why);
+        LogStore.I("[解析] 夸克取直链走浏览器通道" + (why.Length > 0 ? "（HTTP 失败：" + why + "）" : ""));
         var stoken = await QuarkTokenAsync(share, ct).ConfigureAwait(false);
         if (stoken.Length == 0) throw new Exception("夸克浏览器通道也取不到分享凭证" + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
         // share_fid_token 与 stoken 绑定：换了新 stoken 后必须用同一 stoken 重新列一次目录拿新鲜的 share_fid_token，
