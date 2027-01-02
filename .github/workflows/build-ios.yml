@@ -38,8 +38,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install .NET iOS workload
+      - name: Select Xcode 26.0 and install .NET iOS workload
         run: |
+          if [ -d /Applications/Xcode_26.0.app/Contents/Developer ]; then
+            sudo xcode-select -s /Applications/Xcode_26.0.app/Contents/Developer
+          fi
           xcodebuild -version
           dotnet workload install ios
 
