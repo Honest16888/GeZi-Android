@@ -40,9 +40,13 @@ jobs:
 
       - name: Select Xcode 26.0 and install .NET iOS workload
         run: |
-          if [ -d /Applications/Xcode_26.0.app/Contents/Developer ]; then
-            sudo xcode-select -s /Applications/Xcode_26.0.app/Contents/Developer
+          XCODE_APP="$(python3 -c 'import os, glob; c = [p for p in ["/Applications/Xcode_26.0.1.app", "/Applications/Xcode_26.0.app"] if os.path.exists(p)]; print(os.path.realpath(c[0]) if c else "")')"
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "${XCODE_APP}/Contents/Developer"
+            echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
+            export DEVELOPER_DIR="${XCODE_APP}/Contents/Developer"
           fi
+          xcode-select -p
           xcodebuild -version
           dotnet workload install ios
 
