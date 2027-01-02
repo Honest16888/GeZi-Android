@@ -615,11 +615,13 @@ public sealed class LoginViewController : UIViewController
                 var types = WKWebsiteDataStore.AllWebsiteDataTypes;
                 ds.FetchDataRecordsOfTypes(types, records =>
                 {
-                    if (records == null || records.Length == 0) return;
-                    var hits = records.Where(r =>
+                    if (records == null || records.Count == 0) return;
+                    var arr = NSArray.FromArray<WKWebsiteDataRecord>(records);
+                    if (arr == null || arr.Length == 0) return;
+                    var hits = arr.Where(r =>
                     {
                         var dn = (r.DisplayName ?? "").ToLowerInvariant();
-                        return keywords.Any(k => dn.Contains(k));
+                        return keywords.Any(k => dn.Contains(k, StringComparison.Ordinal));
                     }).ToArray();
                     if (hits.Length > 0) ds.RemoveDataOfTypes(types, hits, () => { });
                 });
