@@ -93,7 +93,7 @@ public static class ShareService
     {
         var p = GetProvider(share.Kind);
         if (!p.IsLoggedIn) throw new Exception(DisplayName(share.Kind) + " 未登录，请先到「账号」页登录");
-#if ANDROID
+#if ANDROID || IOS
         // Android 上 .NET HttpClient 直连夸克被 TLS 指纹风控（接口 30s 超时/被拒），只有隐藏 WebView 浏览器通道
         // （QuarkWv：真实 Chrome 上下文 + 页面 Cookie）能通 —— 夸克分享探测与列目录直接优先走浏览器通道，
         // 不再先干等 HTTP 30 秒超时（旧逻辑超时后 URL 里的 "token" 还会被误判成「登录态或账号权限问题」且不触发兜底）。
@@ -118,7 +118,7 @@ public static class ShareService
     public static async Task<List<PanFileEntry>> ListAsync(PanShareRef share, string parentFid, CancellationToken ct)
     {
         var p = GetProvider(share.Kind);
-#if ANDROID
+#if ANDROID || IOS
         if (share.Kind == PanKind.Quark)
         {
             // 浏览器通道优先（同 ProbeAsync：Android .NET 直连夸克被 TLS 指纹风控）
@@ -138,7 +138,7 @@ public static class ShareService
         }
         catch (Exception ex) when (share.Kind == PanKind.Quark)
         {
-#if ANDROID
+#if ANDROID || IOS
             return await QuarkListFallbackAsync(share, parentFid, ex, ct).ConfigureAwait(false);
 #else
             throw;
@@ -154,7 +154,7 @@ public static class ShareService
         {
             if (share.Kind == PanKind.Quark)
             {
-#if ANDROID
+#if ANDROID || IOS
                 // Android：.NET 直连夸克被 TLS 指纹风控 → 直链优先走浏览器通道（QuarkWv），失败再回退 HTTP
                 Exception wvErr = null;
                 try { return await QuarkDlinkFallbackAsync(share, files, parentFid, null, ct).ConfigureAwait(false); }
@@ -274,7 +274,7 @@ public static class ShareService
         && (v.ValueKind == System.Text.Json.JsonValueKind.True
             || (v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt64(out var n) && n == 1));
 
-#if ANDROID
+#if ANDROID || IOS
     const string QuarkTokenUrl = "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/token?pr=ucpro&fr=pc";
     const string QuarkDetailUrl = "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/detail?pr=ucpro&fr=pc";
     // 完整身份档案参数（PanClientProfile Quark：pr/fr/sys/ve）——缺 sys/ve 会被判受限客户端，回 quark23018「download file size limit」

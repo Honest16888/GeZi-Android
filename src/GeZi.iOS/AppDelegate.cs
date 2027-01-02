@@ -35,6 +35,8 @@ public class AppDelegate : UIApplicationDelegate
         _rootVc = new MainViewController();
         ApiServer.ExternalOpener = (dest, streamUrl) => _rootVc.OpenExternal(dest, streamUrl);
         ApiServer.UiThemeChanged = dark => NSRunLoop.Main.BeginInvokeOnMainThread(() => _rootVc.ApplyTheme(dark));
+        ApiServer.LoginOpener = kind => _rootVc.OpenLogin(kind);
+        ApiServer.WebDataCleaner = kind => LoginViewController.ClearWebDataForKind(kind);
 
         Window = new UIWindow(UIScreen.MainScreen.Bounds)
         {

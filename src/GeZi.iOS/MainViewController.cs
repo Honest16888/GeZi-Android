@@ -1,5 +1,6 @@
 using CoreGraphics;
 using Foundation;
+using GeZi.Core.Api;
 using GeZi.Mobile.Backend;
 using UIKit;
 using WebKit;
@@ -41,6 +42,10 @@ public sealed class MainViewController : UIViewController
 
         View.AddSubview(_web);
 
+        // 初始化隐藏浏览器通道（夸克 / 百度，共享 DefaultDataStore Cookie）
+        try { PanWv.Init(View); } catch (Exception ex) { LogStore.E("百度隐藏 WebView 初始化失败: " + ex.Message); }
+        try { QuarkWv.Init(View); } catch (Exception ex) { LogStore.E("夸克隐藏 WebView 初始化失败: " + ex.Message); }
+
         var url = new NSUrl("http://127.0.0.1:" + ApiServer.Port + "/?v=" + UpdateService.Version);
         _web.LoadRequest(new NSUrlRequest(url));
 
@@ -70,6 +75,38 @@ public sealed class MainViewController : UIViewController
             _web.ScrollView.BackgroundColor = bg;
         }
         SetNeedsStatusBarAppearanceUpdate();
+    }
+
+    /// <summary>弹出网盘登录 WKWebView，关闭后立刻刷新账号卡片与顶部状态栏。</summary>
+    public void OpenLogin(PanKind kind)
+    {
+        NSRunLoop.Main.BeginInvokeOnMainThread(() =>
+        {
+            try
+            {
+                var loginVc = new LoginViewController(kind, RefreshAccounts);
+                var nav = new UINavigationController(loginVc)
+                {
+                    ModalPresentationStyle = UIModalPresentationStyle.FullScreen,
+                };
+                PresentViewController(nav, true, null);
+            }
+            catch (Exception ex) { LogStore.E("打开登录页失败: " + ex.Message); }
+        });
+    }
+
+    void RefreshAccounts()
+    {
+        NSRunLoop.Main.BeginInvokeOnMainThread(() =>
+        {
+            try
+            {
+                _web?.EvaluateJavaScript(
+                    "try{if(typeof loadAccounts==='function')loadAccounts();if(typeof refreshState==='function')refreshState();}catch(e){}",
+                    null);
+            }
+            catch { }
+        });
     }
 
     /// <summary>分享本地已下载文件或打开本地流地址（用于外部播放器 / 保存到文件 / 隔空投送）。</summary>
