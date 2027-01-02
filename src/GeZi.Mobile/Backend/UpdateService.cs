@@ -14,8 +14,8 @@ namespace GeZi.Mobile.Backend;
 /// </summary>
 public static class UpdateService
 {
-    public const string Version = "1.4.36";
-    public const int VersionCode = 84;
+    public const string Version = "1.4.37";
+    public const int VersionCode = 85;
     const string Repo = "Honest16888/GeZi-Android";
 
     // 检查通道 1：平台默认处理器（Android 上为原生 AndroidMessageHandler，尊重系统 HTTP 代理）
