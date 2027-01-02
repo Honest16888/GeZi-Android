@@ -33,10 +33,10 @@ jobs:
           ref: v2.5.0
           path: workspace/GeZi-downloader
 
-      - name: Setup .NET 8 SDK
+      - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Install .NET iOS workload
         run: |
@@ -46,7 +46,7 @@ jobs:
       - name: Publish GeZi.iOS (ios-arm64 Release, unsigned)
         run: |
           dotnet publish workspace/GeZi-Android/src/GeZi.iOS/GeZi.iOS.csproj \
-            -f net8.0-ios \
+            -f net10.0-ios \
             -c Release \
             -r ios-arm64 \
             -p:EnableCodeSigning=false \
@@ -60,7 +60,7 @@ jobs:
           VER="$(sed -n 's/.*<ApplicationDisplayVersion>\(.*\)<\/ApplicationDisplayVersion>.*/\1/p' "$CSPROJ" | head -n 1)"
           VER="${VER:-dev}"
 
-          APP_DIR="$(find workspace/GeZi-Android/src/GeZi.iOS/bin/Release/net8.0-ios/ios-arm64 -maxdepth 3 -name 'GeZi.iOS.app' -type d | head -n 1)"
+          APP_DIR="$(find workspace/GeZi-Android/src/GeZi.iOS/bin/Release/net10.0-ios/ios-arm64 -maxdepth 3 -name 'GeZi.iOS.app' -type d | head -n 1)"
           echo "Found app bundle: $APP_DIR"
           test -n "$APP_DIR"
 
