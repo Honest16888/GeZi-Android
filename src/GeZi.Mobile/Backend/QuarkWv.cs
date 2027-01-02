@@ -21,6 +21,8 @@ public static class QuarkWv
     static TaskCompletionSource<bool> _loadTcs;
     static volatile bool _loaded;
     static readonly SemaphoreSlim _fetchGate = new SemaphoreSlim(1, 1);
+    // 默认桌面浏览器 UA（QuarkWv 页面与普通 fetch 用）；file/download 取直链时临时换成夸克客户端 UA，结束后恢复
+    const string _uaDesktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
     public static bool Ready => _wv != null && _loaded;
 
@@ -39,9 +41,7 @@ public static class QuarkWv
                 ws.JavaScriptEnabled = true;
                 ws.DomStorageEnabled = true;
                 ws.DatabaseEnabled = true;
-                ws.UserAgentString =
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+                ws.UserAgentString = _uaDesktop;
                 var cm = CookieManager.Instance;
                 cm.SetAcceptCookie(true);
                 cm.SetAcceptThirdPartyCookies(_wv, true);
@@ -84,14 +84,45 @@ public static class QuarkWv
         if (!await EnsureLoadedAsync()) return "ERR:页面未就绪";
         // 隐藏 WebView 只有一个 window.__gezi_qf 结果槽：启动时的登录复核与解析/取链并发会互相覆盖结果，这里串行化
         await _fetchGate.WaitAsync().ConfigureAwait(false);
+        try { return await FetchCoreAsync(method, url, jsonBody, timeoutMs).ConfigureAwait(false); }
+        finally { _fetchGate.Release(); }
+    }
+
+    /// <summary>临时把隐藏 WebView 的 User-Agent 换成指定值再 fetch，结束后恢复（同样串行在 _fetchGate 内）。
+    /// 用于夸克 file/download：普通浏览器 UA 会被判受限客户端，大文件返回 23018「download file size limit」；
+    /// 带 quark-cloud-drive 产品令牌的客户端 UA 才放行（仍在 pan.quark.cn 同源上下文，Cookie 不变）。</summary>
+    public static async Task<string> FetchWithUaAsync(string method, string url, string jsonBody, string userAgent, int timeoutMs = 20000)
+    {
+        if (string.IsNullOrEmpty(userAgent)) return await FetchAsync(method, url, jsonBody, timeoutMs).ConfigureAwait(false);
+        if (!await EnsureLoadedAsync()) return "ERR:页面未就绪";
+        await _fetchGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            var bodyArg = string.IsNullOrEmpty(jsonBody) ? "null" : System.Text.Json.JsonSerializer.Serialize(jsonBody);
-            var p1 = @"(function(){
+            SetUserAgent(userAgent);
+            await Task.Delay(150);   // 等 WebView 网络栈用上新 UA
+            try { return await FetchCoreAsync(method, url, jsonBody, timeoutMs).ConfigureAwait(false); }
+            finally
+            {
+                SetUserAgent(_uaDesktop);
+                await Task.Delay(100);   // 等恢复生效后再放行下一次 fetch
+            }
+        }
+        finally { _fetchGate.Release(); }
+    }
+
+    static void SetUserAgent(string ua)
+    {
+        try { _act?.RunOnUiThread(() => { try { _wv.Settings.UserAgentString = ua; } catch { } }); } catch { }
+    }
+
+    static async Task<string> FetchCoreAsync(string method, string url, string jsonBody, int timeoutMs)
+    {
+        var bodyArg = string.IsNullOrEmpty(jsonBody) ? "null" : System.Text.Json.JsonSerializer.Serialize(jsonBody);
+        var p1 = @"(function(){
   window.__gezi_qf = null;
   try {
     var opt = { method: '" + method + @"', credentials: 'include',
-                headers: { 'Content-Type': 'application/json' } };
+            headers: { 'Content-Type': 'application/json' } };
     if (" + bodyArg + @" !== null) opt.body = " + bodyArg + @";
     fetch('" + url + @"', opt)
       .then(function(r){ return r.text(); })
@@ -100,29 +131,27 @@ public static class QuarkWv
   } catch(e) { window.__gezi_qf = 'ERR:' + e; }
   return 'P';
 })()";
-            var p2 = @"(function(){ return (typeof window.__gezi_qf === 'string') ? window.__gezi_qf : 'PENDING'; })()";
-            try
+        var p2 = @"(function(){ return (typeof window.__gezi_qf === 'string') ? window.__gezi_qf : 'PENDING'; })()";
+        try
+        {
+            await EvalAsync(p1, 4000);
+            // 轮询等待 fetch 落地：EvaluateJavascript 返回的是 JSON 编码值（字符串带引号）；
+            // 旧代码把 PENDING 的引号写错（""PENDING""），导致 fetch 稍慢（>400ms）时直接把 "PENDING" 当响应返回，
+            // 上层 JSON 解析失败 → 被判「浏览器通道也失败」。这里统一先解 JSON 再判断 PENDING。
+            // 等待上限跟随调用方传入的 timeoutMs（原来写死 8 秒，网络稍慢/被限流就会误报超时）。
+            long deadline = Environment.TickCount64 + Math.Max(2000, timeoutMs);
+            while (Environment.TickCount64 < deadline)
             {
-                await EvalAsync(p1, 4000);
-                // 轮询等待 fetch 落地：EvaluateJavascript 返回的是 JSON 编码值（字符串带引号）；
-                // 旧代码把 PENDING 的引号写错（""PENDING""），导致 fetch 稍慢（>400ms）时直接把 "PENDING" 当响应返回，
-                // 上层 JSON 解析失败 → 被判「浏览器通道也失败」。这里统一先解 JSON 再判断 PENDING。
-                // 等待上限跟随调用方传入的 timeoutMs（原来写死 8 秒，网络稍慢/被限流就会误报超时）。
-                long deadline = Environment.TickCount64 + Math.Max(2000, timeoutMs);
-                while (Environment.TickCount64 < deadline)
-                {
-                    await Task.Delay(250);
-                    var v = await EvalAsync(p2, 4000);
-                    if (string.IsNullOrEmpty(v) || v == "null") continue;
-                    if (v.Length >= 2 && v[0] == '"') v = System.Text.Json.JsonSerializer.Deserialize<string>(v) ?? v;
-                    if (v.Length == 0 || v == "PENDING") continue;
-                    return v;
-                }
-                return "ERR:取响应超时";
+                await Task.Delay(250);
+                var v = await EvalAsync(p2, 4000);
+                if (string.IsNullOrEmpty(v) || v == "null") continue;
+                if (v.Length >= 2 && v[0] == '"') v = System.Text.Json.JsonSerializer.Deserialize<string>(v) ?? v;
+                if (v.Length == 0 || v == "PENDING") continue;
+                return v;
             }
-            catch (Exception ex) { return "ERR:" + ex.Message; }
+            return "ERR:取响应超时";
         }
-        finally { _fetchGate.Release(); }
+        catch (Exception ex) { return "ERR:" + ex.Message; }
     }
 
     /// <summary>在夸克页面上下文里 GET 一个同源地址，返回耗时(ms)与响应字节数（测速用：真实浏览器指纹 + 页面 Cookie）。</summary>

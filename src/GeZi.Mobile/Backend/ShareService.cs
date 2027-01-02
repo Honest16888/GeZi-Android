@@ -158,13 +158,20 @@ public static class ShareService
                 // Android：.NET 直连夸克被 TLS 指纹风控 → 直链优先走浏览器通道（QuarkWv），失败再回退 HTTP
                 Exception wvErr = null;
                 try { return await QuarkDlinkFallbackAsync(share, files, parentFid, null, ct).ConfigureAwait(false); }
+                catch (QuarkBusinessException) { throw; }   // 业务性拒绝（如超出下载大小上限）不再回退 HTTP 干等超时
                 catch (Exception exw)
                 {
                     wvErr = exw;
                     LogStore.I("[解析] 夸克浏览器通道取直链失败，回退 HTTP 通道: " + exw.Message);
                 }
                 try { return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false); }
-                catch (Exception ex) { throw new Exception((wvErr != null ? wvErr.Message + "；" : "") + ex.Message); }
+                catch (Exception ex)
+                {
+                    var m = ex.Message ?? "";
+                    if (m.IndexOf("size limit", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("23018") >= 0)
+                        throw new QuarkBusinessException("夸克网盘拒绝下载：文件超出下载大小上限（" + m + "），请到夸克 App/客户端下载或开通会员后再试");
+                    throw new Exception((wvErr != null ? wvErr.Message + "；" : "") + ex.Message);
+                }
 #else
                 try { return await LinksQuarkUcAsync(share, files, parentFid, ct).ConfigureAwait(false); }
                 catch (Exception) { throw; }
@@ -272,6 +279,17 @@ public static class ShareService
     const string QuarkDetailUrl = "https://drive-pc.quark.cn/1/clouddrive/share/sharepage/detail?pr=ucpro&fr=pc";
     // 完整身份档案参数（PanClientProfile Quark：pr/fr/sys/ve）——缺 sys/ve 会被判受限客户端，回 quark23018「download file size limit」
     const string QuarkDlinkUrl = "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc&sys=win32&ve=3.14.2&entry=ft";
+
+    // 夸克客户端 UA（与引擎 PanClientProfile Quark 的 ApiUserAgent 同款，quark-cloud-drive/3.14.2 与 ve=3.14.2 对齐）：
+    // 浏览器通道 fetch 用普通 Chrome UA 时，file/download 大文件会被判「受限客户端」回 23018 download file size limit；
+    // 请求时临时带上该客户端 UA 即放行（实测 398MB 分享文件由 23018 变为 200 + download_url）。
+    static readonly string QuarkDlinkUa = GeZi.Core.Support.PanClientProfile.For(PanKind.Quark).ApiUserAgent;
+
+    /// <summary>夸克业务性拒绝（如文件超出下载大小上限 23018）：不是通道故障，调用方不应再回退 HTTP 重试。</summary>
+    sealed class QuarkBusinessException : Exception
+    {
+        public QuarkBusinessException(string message) : base(message) { }
+    }
 
     /// <summary>浏览器通道取夸克分享凭证（stoken）；失败返回空串。</summary>
     static async Task<string> QuarkTokenAsync(PanShareRef share, CancellationToken ct)
@@ -531,24 +549,42 @@ public static class ShareService
             "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=android&sys=win32&ve=3.14.2&uc_param_str=",
         };
         string r = null;
-        string lastRaw = "";
+        var errs = new List<string>();
         foreach (var du in dlinkBases)
         {
-            var rr = await QuarkWv.FetchAsync("POST", du, body, 20000).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(rr) || rr.StartsWith("ERR:")) { lastRaw = rr; continue; }
+            // 用夸克客户端 UA 发（普通浏览器 UA 大文件会被判受限客户端回 23018；UA 在 QuarkWv 内临时切换，结束后恢复）
+            var rr = await QuarkWv.FetchWithUaAsync("POST", du, body, QuarkDlinkUa, 20000).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(rr) || rr.StartsWith("ERR:"))
+            {
+                errs.Add("通道错误(" + (string.IsNullOrEmpty(rr) ? "无响应" : rr.Substring(0, Math.Min(80, rr.Length))) + ")");
+                continue;
+            }
+            long code = 0;
+            string msg = "";
             bool hasData;
             try
             {
                 using var probe = System.Text.Json.JsonDocument.Parse(rr);
-                var pd = probe.RootElement.TryGetProperty("data", out var pdd) ? pdd : probe.RootElement;
+                var root = probe.RootElement;
+                code = JLong(root, "code");
+                msg = JStr(root, "message");
+                var pd = root.TryGetProperty("data", out var pdd) ? pdd : default;
                 hasData = pd.ValueKind == System.Text.Json.JsonValueKind.Array && pd.GetArrayLength() > 0;
             }
-            catch { hasData = false; }
+            catch
+            {
+                // 非 JSON：夸克风控/未授权时会返回 x-u-content-encoding: wg 的加密二进制（base64 文本），不能当错误原文展示
+                errs.Add("响应非 JSON（疑似风控加密，长度 " + rr.Length + "）");
+                continue;
+            }
             if (hasData) { r = rr; break; }
-            lastRaw = rr;
+            var desc = "code " + code + (msg.Length > 0 ? " " + msg : "");
+            if (code == 23018 || msg.IndexOf("size limit", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new QuarkBusinessException("夸克网盘拒绝下载：文件超出下载大小上限（" + desc + "），请到夸克 App/客户端下载或开通会员后再试");
+            errs.Add(desc);
         }
         if (string.IsNullOrEmpty(r))
-            throw new Exception("夸克浏览器通道直链失败(三组参数均无数据)：" + lastRaw.Substring(0, Math.Min(240, lastRaw.Length)) + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
+            throw new Exception("夸克浏览器通道直链失败：" + string.Join("；", errs) + (why.Length > 0 ? "（HTTP：" + why + "）" : ""));
         using var d = System.Text.Json.JsonDocument.Parse(r);
         var data = d.RootElement.TryGetProperty("data", out var dd) ? dd : d.RootElement;
         var links = new List<DownloadLink>();
@@ -562,8 +598,8 @@ public static class ShareService
             }
         }
         if (links.Count == 0)
-            throw new Exception("夸克浏览器通道直链为空 raw=" + r.Substring(0, Math.Min(240, r.Length)));
-        LogStore.I("[解析] 夸克浏览器通道直链 " + links.Count + " 条");
+            throw new Exception("夸克浏览器通道直链为空（data 无 download_url）");
+        LogStore.I("[解析] 夸克浏览器通道直链 " + links.Count + " 条（客户端 UA）");
         return links;
     }
 #endif
