@@ -9,7 +9,7 @@
   <img alt="versionCode" src="https://img.shields.io/badge/versionCode-80-7c3aed">
   <img alt="平台" src="https://img.shields.io/badge/Android-8.0%2B-%233DDC84?logo=android&logoColor=white">
   <img alt="协议" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-AGPL--3.0-orange">
-  <img alt="上游" src="https://img.shields.io/badge/%E5%86%85%E6%A0%B8%E5%A4%96%E9%83%A8-GeZi--downloader%20v2.5.0-645%E6%8F%90%E4%BA%A4-lightgrey?style=flat&logo=github&logoColor=white">
+  <img alt="上游" src="https://img.shields.io/badge/%E5%86%85%E6%A0%B8%E5%A4%96%E9%83%A8-GeZi--downloader_v2.5.0_645%E6%8F%90%E4%BA%A4-lightgrey?style=flat&logo=github&logoColor=white">
 </p>
 
 > **六网盘下载器手机版** —— 夸克网盘 / UC网盘 / 阿里云盘 / 迅雷云盘 / 百度网盘 / 115网盘
