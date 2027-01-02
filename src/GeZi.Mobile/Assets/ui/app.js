@@ -672,7 +672,7 @@ async function loadAccounts(st) {
       '</div>' +
       '<div class="acct-actions">' +
       '<button class="btn btn-sm btn-ghost" type="button" data-act="speed">' + icon('gauge') + '<span class="lbl">测速</span></button>' +
-      (st.platform === 'android'
+      (st.platform === 'android' || st.platform === 'ios'
         ? '<button class="btn btn-sm btn-primary" type="button" data-act="login">' + icon('sign-in') + '<span class="lbl">登录</span></button>'
         : '<button class="btn btn-sm btn-primary" type="button" data-act="import">' + icon('cookie') + '<span class="lbl">导Cookie</span></button>') +
       (a.loggedIn ? '<button class="btn btn-sm btn-ghost btn-danger" type="button" data-act="logout">' + icon('sign-out') + '<span class="lbl">退出</span></button>' : '') +

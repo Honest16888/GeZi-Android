@@ -25,6 +25,12 @@ public static class ApiServer
     /// <summary>宿主外部打开/分享回调（iOS 宿主注入，参数：本地落盘路径、本地流地址）。</summary>
     public static Func<string, string, (bool ok, string err)> ExternalOpener;
 
+    /// <summary>宿主内嵌登录页打开回调（iOS 宿主注入）。</summary>
+    public static Action<PanKind> LoginOpener;
+
+    /// <summary>宿主退出账号时清理对应网盘 WebView 存储回调（iOS 宿主注入）。</summary>
+    public static Action<PanKind> WebDataCleaner;
+
     static readonly JsonSerializerOptions JOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
     public static void Start(int port = 49527)
@@ -66,8 +72,8 @@ public static class ApiServer
                 var name = ShareService.DisplayName(k);
                 try
                 {
-#if ANDROID
-                    // 夸克：Android 上 .NET HttpClient 被 TLS 指纹风控（ValidateAsync 内部 account/info→ListDir 会 30s×N 超时），
+#if ANDROID || IOS
+                    // 夸克：Android/iOS 上 .NET HttpClient 被 TLS 指纹风控（ValidateAsync 内部 account/info→ListDir 会 30s×N 超时），
                     // 先走隐藏 WebView 浏览器通道（pan.quark.cn 同源 fetch account/info，真实 Chrome 指纹 + Cookie）
                     if (k == PanKind.Quark)
                     {
@@ -493,8 +499,8 @@ public static class ApiServer
 
         try
         {
-#if ANDROID
-            // 夸克：Android .NET 直连 pan.quark.cn 被 TLS 指纹风控（_speedHttp 直接超时失败）→ 改在隐藏 WebView
+#if ANDROID || IOS
+            // 夸克：Android/iOS .NET 直连 pan.quark.cn 被 TLS 指纹风控（_speedHttp 直接超时失败）→ 改在隐藏 WebView
             // 页面上下文里测（真实 Chrome 指纹 + 页面 Cookie，与浏览器同一条路径）
             if (kind == 0)
             {
@@ -883,6 +889,11 @@ public static class ApiServer
             cm.Flush();
         }
         catch { }
+#elif IOS
+        if (rq != null)
+        {
+            try { WebDataCleaner?.Invoke((PanKind)rq.kind); } catch { }
+        }
 #endif
         return Ok(new { ok = true });
     }
@@ -917,7 +928,10 @@ public static class ApiServer
         Android.App.Application.Context.StartActivity(intent);
         return Ok(new { ok = true });
 #elif IOS
-        return Err("iOS 版当前请在账号页点「导Cookie」粘贴导入");
+        var rq = JsonSerializer.Deserialize<LoginReq>(body);
+        if (LoginOpener == null) return Err("登录页宿主未就绪");
+        LoginOpener((PanKind)(rq?.kind ?? 0));
+        return Ok(new { ok = true });
 #else
         return Err("Docker 版请在账号页点「导Cookie」粘贴导入");
 #endif

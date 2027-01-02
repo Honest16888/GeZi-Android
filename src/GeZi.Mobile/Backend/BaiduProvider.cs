@@ -719,7 +719,7 @@ public sealed class BaiduProvider : IPanProvider
     {
         if (_metaCache.TryGetValue(s.ShareId, out var hit) && (hit.Sign.Length > 0 || hit.Bdstoken.Length > 0)) return hit;
         var meta = new PageMeta();
-#if ANDROID
+#if ANDROID || IOS
         // 运行时抓取：隐藏 WebView 打开分享页，页面 JS 跑完后从 locals/yunData 取 sign/timestamp/bdstoken
         try
         {
